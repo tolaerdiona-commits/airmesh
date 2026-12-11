@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "placeholders and test fixtures"
+paths = ['''\.env\.example$''']
+regexes = ['''replace-me''', '''test-only-key''']

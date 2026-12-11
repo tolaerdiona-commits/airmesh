@@ -1,0 +1,31 @@
+# secrets and local config
+.env
+*.env.local
+certs/
+*.pem
+*.key
+*.crt
+# build output
+/bin/
+/dist/
+dashboard/dist/
+dashboard/node_modules/
+node_modules/
+coverage.out
+*.test
+# data
+/data/
+*.log
+!internal/broker/testdata/**
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+ai/.venv/
+# fuzz cache (corpus under testdata/fuzz is kept)
+# editors
+.idea/
+.vscode/
+.DS_Store

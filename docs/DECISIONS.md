@@ -25,3 +25,15 @@ One entry per real choice: what, why, alternatives.
   staged changes and full history.
 - **CI actions are pinned to commit SHAs**, with the tag in a comment, so a
   moved tag cannot change what runs.
+
+## D4. Frame format
+
+- **What:** 4-byte length prefix, then a fixed 13-byte header (version, type,
+  flags, id, topic length), topic, payload. Big-endian.
+- **Why:** the length prefix lets the reader reject oversize frames before
+  allocating; a fixed header keeps decoding branch-free until the topic.
+  **Alternatives:** varint lengths (smaller, but harder to bound and fuzz),
+  JSON lines (no binary payloads, ambiguous framing), protobuf (adds a
+  dependency and code generation for a header this small).
+- Topic names are restricted to lowercase ASCII so they can be used as file
+  names for the topic log without escaping.

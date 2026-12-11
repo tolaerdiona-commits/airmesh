@@ -37,3 +37,46 @@ One entry per real choice: what, why, alternatives.
   dependency and code generation for a header this small).
 - Topic names are restricted to lowercase ASCII so they can be used as file
   names for the topic log without escaping.
+
+## D5. Tokens: HMAC-SHA256, not a JWT library
+
+- **What:** `base64url(JSON claims).base64url(HMAC-SHA256)` with subject, topic
+  ACLs and expiry; at most 24 h lifetime; key from `AIRMESH_TOKEN_KEY`;
+  `hmac.Equal` for the comparison.
+- **Why:** one algorithm, no `alg` header to downgrade, about 100 lines on the
+  standard library. **Alternative:** a JWT library, which brings algorithm
+  negotiation we do not need.
+- `tokengen -out DIR -every 30m` re-mints role tokens into files; clients read
+  the file on every (re)connect, so short-lived tokens rotate without restarts.
+
+## D6. Durability model
+
+- **What:** one append-only file per topic, CRC32C per record, dense offsets,
+  in-memory index rebuilt on start, torn tail truncated. PUBACK is sent after
+  the write reaches the OS; a background fsync runs every 100 ms by default,
+  or after every message with `-fsync-interval=-1`.
+- **Why:** survives a killed broker process (tested with SIGKILL) at high
+  throughput. A power loss can lose up to one fsync interval of acknowledged
+  messages unless per-message fsync is enabled; this is documented, not hidden.
+- **Alternatives:** fsync before every PUBACK by default (much lower
+  throughput), segment files with retention (on the roadmap).
+
+## D7. Delivery and backpressure
+
+- **What:** durable named subscriptions keep a cursor (offset after the highest
+  cumulative ACK), flushed atomically every second and on shutdown. Delivery
+  reads from the log, so a lagging consumer costs disk reads, not memory. Each
+  connection has a bounded send queue; if it stays full for `SendTimeout`
+  (2 s) the connection is closed. At most 256 unacked messages per
+  subscription.
+- **Why:** the broker never blocks on one client, and a dropped client
+  resumes from its cursor after reconnecting, so dropping is safe.
+- A newer subscriber with the same durable name takes over from an older one,
+  which makes reconnects after a half-open TCP connection immediate.
+
+## D8. Metrics without a client library
+
+- **What:** `internal/metrics` writes the Prometheus text format for counters,
+  gauges and histograms.
+- **Why:** the official client pulls in several modules; we need four metric
+  types. **Alternative:** `prometheus/client_golang`.

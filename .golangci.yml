@@ -13,10 +13,14 @@ linters:
     gosec:
       excludes:
         - G104 # covered by errcheck
+    errcheck:
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
   exclusions:
     rules:
       - path: _test\.go
-        linters: [gosec, noctx]
+        linters: [gosec, noctx, errcheck, revive]
 formatters:
   enable:
     - gofmt

@@ -105,8 +105,7 @@ func TestRestartReplaysLogAndCursor(t *testing.T) {
 	c.subscribe(1, "readings", "ai", protocol.FlagFromEarliest)
 	got := readDeliveries(t, c, 30)
 	c.send(&protocol.Frame{Type: protocol.TypeAck, ID: got[29].ID, Topic: "readings"})
-	c.send(&protocol.Frame{Type: protocol.TypePing, ID: 1})
-	c.read()
+	c.syncPong(t) // the ACK is processed once the PONG comes back
 
 	e.restart()
 
@@ -150,7 +149,7 @@ func TestSlowConsumerIsDroppedOthersKeepUp(t *testing.T) {
 	payload := bytes.Repeat([]byte("p"), 2048)
 	pub := e.connect(t, token(t, "s", []string{"readings"}, nil, time.Hour))
 	var wg sync.WaitGroup
-	wg.Add(1)
+	wg.Add(2)
 	acks := 0
 	go func() {
 		defer wg.Done()
@@ -164,6 +163,32 @@ func TestSlowConsumerIsDroppedOthersKeepUp(t *testing.T) {
 			}
 		}
 	}()
+	// The fast consumer reads while the publisher writes. Reading only after
+	// all writes finished made it look slow on small CI machines.
+	received := 0
+	var fastErr error
+	go func() {
+		defer wg.Done()
+		for received < n {
+			f, err := fast.tryRead(10 * time.Second)
+			if err != nil {
+				fastErr = err
+				return
+			}
+			if f.Type != protocol.TypeDeliver {
+				continue
+			}
+			if f.ID != uint64(received) {
+				fastErr = fmt.Errorf("out of order: got %d want %d", f.ID, received)
+				return
+			}
+			received++
+			if received%256 == 0 {
+				_ = fast.w.WriteFrame(&protocol.Frame{Type: protocol.TypeAck, ID: f.ID, Topic: "readings"})
+				_ = fast.w.Flush()
+			}
+		}
+	}()
 	for i := 1; i <= n; i++ {
 		if err := pub.w.WriteFrame(&protocol.Frame{Type: protocol.TypePublish, ID: uint64(i), Topic: "readings", Payload: payload}); err != nil {
 			t.Fatal(err)
@@ -172,24 +197,10 @@ func TestSlowConsumerIsDroppedOthersKeepUp(t *testing.T) {
 	if err := pub.w.Flush(); err != nil {
 		t.Fatal(err)
 	}
-	received := 0
-	for received < n {
-		f, err := fast.tryRead(10 * time.Second)
-		if err != nil {
-			t.Fatalf("fast consumer stalled after %d messages: %v", received, err)
-		}
-		if f.Type != protocol.TypeDeliver {
-			continue
-		}
-		if f.ID != uint64(received) {
-			t.Fatalf("out of order: got %d want %d", f.ID, received)
-		}
-		received++
-		if received%256 == 0 {
-			fast.send(&protocol.Frame{Type: protocol.TypeAck, ID: f.ID, Topic: "readings"})
-		}
-	}
 	wg.Wait()
+	if fastErr != nil || received != n {
+		t.Fatalf("fast consumer got %d/%d: %v", received, n, fastErr)
+	}
 	if acks != n {
 		t.Fatalf("publisher got %d/%d acks", acks, n)
 	}

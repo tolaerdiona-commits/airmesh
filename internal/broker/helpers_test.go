@@ -254,3 +254,20 @@ func testLogOut() io.Writer {
 	}
 	return io.Discard
 }
+
+// syncPong sends a PING and reads until its PONG, skipping deliveries, so every
+// frame sent before it has been processed by the broker.
+func (c *rawClient) syncPong(t *testing.T) {
+	t.Helper()
+	const nonce = 0xfeed
+	c.send(&protocol.Frame{Type: protocol.TypePing, ID: nonce})
+	for {
+		f, err := c.tryRead(5 * time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Type == protocol.TypePong && f.ID == nonce {
+			return
+		}
+	}
+}

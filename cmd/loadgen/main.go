@@ -13,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"os"
 	"os/signal"
 	"runtime"
@@ -94,6 +95,9 @@ func run(o options) error {
 	}
 	if o.conns <= 0 || o.conns > o.sensors {
 		o.conns = o.sensors
+	}
+	if err := checkLocalTarget(o.addr, net.DefaultResolver.LookupIPAddr); err != nil {
+		return err
 	}
 	tlsCfg, err := tlsutil.ClientConfig(o.ca, o.serverName)
 	if err != nil {
@@ -292,3 +296,36 @@ func (l *latencies) pct(p float64) float64 {
 }
 
 func round(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
+
+// checkLocalTarget refuses broker addresses outside loopback and private
+// networks (which include the Docker network), so the load generator cannot
+// be pointed at someone else's server.
+func checkLocalTarget(addr string, lookup func(context.Context, string) ([]net.IPAddr, error)) error {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("bad -addr %q: %w", addr, err)
+	}
+	var ips []net.IP
+	if ip := net.ParseIP(host); ip != nil {
+		ips = []net.IP{ip}
+	} else {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		addrs, err := lookup(ctx, host)
+		if err != nil {
+			return fmt.Errorf("resolve %s: %w", host, err)
+		}
+		for _, a := range addrs {
+			ips = append(ips, a.IP)
+		}
+	}
+	if len(ips) == 0 {
+		return fmt.Errorf("resolve %s: no addresses", host)
+	}
+	for _, ip := range ips {
+		if !ip.IsLoopback() && !ip.IsPrivate() {
+			return fmt.Errorf("refusing %s: %s is not a loopback or private address", host, ip)
+		}
+	}
+	return nil
+}

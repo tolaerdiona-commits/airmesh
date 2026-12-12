@@ -80,3 +80,16 @@ One entry per real choice: what, why, alternatives.
   gauges and histograms.
 - **Why:** the official client pulls in several modules; we need four metric
   types. **Alternative:** `prometheus/client_golang`.
+
+## D9. Client reconnect and test harness
+
+- The client resends unacknowledged publishes after a reconnect, so delivery is
+  at least once; consumers must tolerate duplicates (readings carry an `id`).
+- Backoff uses full jitter (random between 0 and the capped exponential delay)
+  so many sensors do not reconnect in step after a broker restart.
+- Tests run the real broker behind a small TCP proxy. Restarting the broker on
+  the same port was flaky (the port is sometimes still in use), and a proxy
+  keeps the address stable without sleeps or retries.
+- A delivery is recorded before it is queued. If the queue then rejects it, the
+  connection is closing anyway, and a durable subscriber may see that offset
+  flagged as a redelivery, which the flag allows ("may have been delivered").

@@ -40,3 +40,20 @@
   broker binary killed with SIGKILL mid-stream: every acknowledged message was
   present after restart (local run: 5,100 acked, 5,100 stored).
 - Known issues: no log retention yet; a topic log grows until deleted.
+
+## Milestone 5: client library and load generator (v0.5.0)
+
+- Done: `pkg/client`, a reconnecting client with jittered backoff, automatic
+  resubscribe, resend of unacknowledged publishes and ACK after the handler
+  returns; `internal/sim`, synthetic sensors on a fake city grid with daily
+  cycles and pollution spikes; `cmd/loadgen` with PUBACK and end-to-end latency
+  percentiles; `internal/brokertest`, a test harness that runs the real broker
+  behind a local proxy so tests can stop and restart it.
+- Tests: client pub/sub, forbidden publish, 600 messages across two broker
+  restarts with none lost, publish while disconnected then resend, backoff
+  jitter, simulator determinism and bounds, ACK race regression test.
+- Benchmarks: see `docs/BENCHMARKS.md` (real runs, machine and commands
+  recorded).
+- Found and fixed: an ACK race in the broker, surfaced by the load generator.
+- Known issues: fsync-per-append mode has no group commit, so it is limited by
+  disk fsync latency.

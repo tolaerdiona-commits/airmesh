@@ -86,3 +86,20 @@ the client had acknowledged an offset that was not delivered. The cause was a
 race in the broker (it recorded a delivery only after queueing it), fixed in
 `fix(broker): record a delivery before queueing it`, with a regression test.
 Numbers from before the fix are not reported.
+
+## Re-run with the Go 1.27.5 toolchain (milestone 10)
+
+The project moved from go1.24.7 to go1.27.5 after the runs above (see
+DECISIONS D12). Runs A and B were repeated on the same machine with the new
+build, using the same commands. Run B was run without the latency subscriber.
+
+| Run | Acked | Throughput | PUBACK p50 | p90 | p99 | max | Publish to delivery p50 | p99 |
+|---|---|---|---|---|---|---|---|---|
+| A, 1 | 297,966 | 9,931 msg/s | 0.17 ms | 0.32 ms | 0.53 ms | 7.19 ms | 0.22 ms | 0.60 ms |
+| A, 2 | 297,977 | 9,932 msg/s | 0.17 ms | 0.32 ms | 0.52 ms | 8.06 ms | 0.22 ms | 0.59 ms |
+| B | 4,248,643 | 212,423 msg/s | 1.43 ms | 3.45 ms | 6.78 ms | 320.69 ms | n/a | n/a |
+
+0 errors and 0 reconnects in all three. In Run A the latency subscriber
+received every acknowledged message. Run B's higher figure than before is
+partly because no subscriber was reading the topic this time, so treat it as
+a separate measurement, not a speed-up from the new toolchain.

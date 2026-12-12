@@ -73,6 +73,29 @@ jobs:
           uv export --frozen --no-emit-project --all-groups --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
           uv run --frozen pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
 
+  dashboard:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: dashboard/.nvmrc
+      - name: install locked dependencies
+        run: npm ci
+      - name: lint and type check
+        run: |
+          npm run lint
+          npm run typecheck
+      - name: tests
+        run: npm test
+      - name: build
+        run: npm run build
+      - name: npm audit
+        run: npm audit --audit-level=low
+
   secrets:
     runs-on: ubuntu-24.04
     steps:

@@ -57,3 +57,28 @@
 - Found and fixed: an ACK race in the broker, surfaced by the load generator.
 - Known issues: fsync-per-append mode has no group commit, so it is limited by
   disk fsync latency.
+
+## Milestone 6: gateway (v0.6.0)
+
+- Done: `cmd/gateway` and `internal/gateway` with anonymous session tokens,
+  `POST /api/v1/reports`, `GET /api/v1/sensors`, `GET /api/v1/alerts`, the
+  `/api/v1/stream` WebSocket, CORS allowlist, security headers, per-IP and
+  per-token rate limits, WebSocket connection limits and slow-client drop,
+  Prometheus metrics on a separate port, `internal/aqi`. API in
+  `docs/API.md`.
+- Tests: report auth (missing, wrong key, wrong scope, expired), 13 validation
+  cases including zero-width and bidi characters and invalid UTF-8, rate limits
+  (session per IP, report per IP, report per token), broker unavailable, CORS
+  and preflight, cross-origin POST refused, headers on every response, alert
+  and reading validation, alert ordering and capacity, stream snapshot and
+  updates, stream origin check, per-IP stream limit, slow stream client
+  dropped, and an integration test through a real broker in both directions.
+  Fuzz targets `FuzzReportInput` and `FuzzAlert`; local 20 s runs, about
+  450,000 and 340,000 executions, no failures.
+- Manual check: real broker, gateway and load generator; a report posted with
+  curl was accepted and 50 sensors appeared in `/api/v1/sensors`.
+- Not checked locally: `govulncheck` (this machine cannot reach the
+  vulnerability database). CI runs it.
+- Known issues: sensor and alert state is in memory and rebuilt from the
+  broker on restart (alerts from the start of the log, sensors from new
+  readings).

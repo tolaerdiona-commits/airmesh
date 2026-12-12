@@ -93,3 +93,38 @@ One entry per real choice: what, why, alternatives.
 - A delivery is recorded before it is queued. If the queue then rejects it, the
   connection is closing anyway, and a durable subscriber may see that offset
   flagged as a redelivery, which the flag allows ("may have been delivered").
+
+## D10. Gateway
+
+- WebSocket library: `github.com/coder/websocket` v1.8.15. The standard
+  library has no WebSocket server, and writing RFC 6455 framing by hand is a
+  security risk for no gain. coder/websocket has no dependencies of its own,
+  checks the Origin header by default, and takes contexts for timeouts.
+  v1.8.16 exists but requires Go 1.26, which would force a toolchain upgrade;
+  revisit when the project moves to 1.26.
+- The origin check is done twice: the gateway's own exact-match allowlist runs
+  first, then the library's host check with the same list. The library's
+  "skip verification" option is never used.
+- Residents get anonymous session tokens from the gateway, signed with a
+  separate key (`AIRMESH_SESSION_KEY`). If it shared the broker key, a resident
+  token could also log in to the broker.
+- Rate limits apply per IP and per session token, as the brief asks. The IP is
+  the TCP peer address; `X-Forwarded-For` is ignored because nothing in front
+  of the gateway is trusted to set it.
+- REST handlers set read and write deadlines per request through
+  `http.ResponseController` instead of server-wide timeouts, because a
+  server-wide write timeout would also cut long-lived WebSocket connections.
+- Sensor updates are batched and pushed at most once a second. At 10,000
+  readings a second, per-reading pushes would swamp browsers.
+- Messages from the broker are validated and re-encoded before they reach a
+  browser, so a compromised publisher cannot send arbitrary JSON to the
+  dashboard.
+
+## D11. AQI
+
+- PM2.5 breakpoints are the 2024 EPA revision (40 CFR Part 58, Appendix G,
+  Table 2). The regulation lists Hazardous as "225.5 and above"; the upper end
+  used to scale 301 to 500 (325.4 µg/m³) follows EPA's technical assistance
+  document and was not re-checked against that document in this project.
+- The index is meant for 24-hour averages. AirMesh shows it on the latest
+  reading and labels it as an indication.

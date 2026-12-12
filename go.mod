@@ -1,5 +1,7 @@
 module github.com/tolaerdiona-commits/airmesh
 
-go 1.24.7
+go 1.26
 
-require github.com/coder/websocket v1.8.15
+toolchain go1.27.5
+
+require github.com/coder/websocket v1.8.16

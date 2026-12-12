@@ -100,8 +100,7 @@ One entry per real choice: what, why, alternatives.
   library has no WebSocket server, and writing RFC 6455 framing by hand is a
   security risk for no gain. coder/websocket has no dependencies of its own,
   checks the Origin header by default, and takes contexts for timeouts.
-  v1.8.16 exists but requires Go 1.26, which would force a toolchain upgrade;
-  revisit when the project moves to 1.26.
+  Pinned to v1.8.16 once the project moved to the Go 1.27 toolchain (D12).
 - The origin check is done twice: the gateway's own exact-match allowlist runs
   first, then the library's host check with the same list. The library's
   "skip verification" option is never used.
@@ -128,3 +127,15 @@ One entry per real choice: what, why, alternatives.
   document and was not re-checked against that document in this project.
 - The index is meant for 24-hour averages. AirMesh shows it on the latest
   reading and labels it as an indication.
+
+## D12. Go toolchain
+
+- `go.mod` sets `go 1.26` as the minimum (coder/websocket v1.8.16 needs it) and
+  pins `toolchain go1.27.5`, the newest Go release on the Go module proxy when
+  this was written. Go 1.24, used for milestones 1 to 6, no longer gets
+  security fixes, and govulncheck v1.11.0 needs Go 1.26 or later to build.
+- golangci-lint is v2.16.0 and is built from source with the pinned toolchain
+  (`install-mode: goinstall` in CI), because it refuses to lint code that
+  targets a newer Go than the one it was built with.
+- The numbers in BENCHMARKS.md were measured with go1.24.7 and are kept as
+  recorded. They have not been re-run with 1.27.5.

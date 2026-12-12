@@ -243,7 +243,7 @@ func AppendFrame(dst []byte, f *Frame) ([]byte, error) {
 	dst = append(dst, Version, byte(f.Type))
 	dst = binary.BigEndian.AppendUint16(dst, f.Flags)
 	dst = binary.BigEndian.AppendUint64(dst, f.ID)
-	dst = append(dst, byte(len(f.Topic)))
+	dst = append(dst, byte(len(f.Topic))) //nolint:gosec // Validate caps topics at MaxTopicLen
 	dst = append(dst, f.Topic...)
 	dst = append(dst, f.Payload...)
 	return dst, nil

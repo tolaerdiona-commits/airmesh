@@ -3,6 +3,7 @@ package broker
 import (
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"net"
 	"sync"
@@ -71,7 +72,7 @@ func (c *conn) serve() {
 func heartbeatPayload(d time.Duration) []byte {
 	secs := int(d / time.Second)
 	secs = max(1, min(secs, 65535))
-	return []byte{byte(secs >> 8), byte(secs)}
+	return binary.BigEndian.AppendUint16(nil, uint16(secs)) //nolint:gosec // clamped above
 }
 
 // handshake completes TLS and reads CONNECT, all within ConnectTimeout.

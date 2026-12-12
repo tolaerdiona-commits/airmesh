@@ -271,10 +271,11 @@ func (c *Client) session(ctx context.Context, onUp func()) (err error) {
 		}
 	}()
 
+	// readLoop always ends with an error; the writer stops when cancelled.
 	readErr := c.readLoop(nc, r, hb, gen, subs)
 	cancel()
-	if werr := <-writeErr; readErr == nil {
-		readErr = werr
+	if werr := <-writeErr; werr != nil {
+		c.log.Debug("writer stopped", "err", werr)
 	}
 	return readErr
 }

@@ -42,6 +42,37 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           govulncheck ./...
 
+  python:
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/ai
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: services/ai/.python-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.32"
+      - name: install locked dependencies
+        run: uv sync --frozen
+      - name: ruff
+        run: |
+          uv run --frozen ruff check .
+          uv run --frozen ruff format --check .
+      - name: tests, including end to end through the Go broker and gateway
+        env:
+          AIRMESH_REQUIRE_INTEGRATION: "1"
+        run: uv run --frozen pytest -q
+      - name: pip-audit
+        run: |
+          uv export --frozen --no-emit-project --all-groups --format requirements-txt > "$RUNNER_TEMP/requirements.txt"
+          uv run --frozen pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+
   secrets:
     runs-on: ubuntu-24.04
     steps:

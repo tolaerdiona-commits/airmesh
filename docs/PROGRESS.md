@@ -151,3 +151,16 @@
 - Local builds in this environment needed the network proxy's certificate
   added at build time; that is done by a wrapper outside the repo, and the
   committed Dockerfiles are what CI builds.
+
+## Milestone 10: README, docs, demo (v0.10.0)
+
+- Done: `README.md` with the pitch, a Mermaid diagram, the protocol summary,
+  how to run and test, real benchmark numbers, the security design and the
+  roadmap; `docs/SECURITY.md`; `scripts/demo.sh`.
+- Benchmarks re-run with the Go 1.27.5 build (docs/BENCHMARKS.md): 9,932
+  msg/s at the offered load with PUBACK p99 0.52 ms, and 212,423 msg/s at
+  full speed, both with 0 errors.
+- Demo run: four reports produced three report alerts, with the two smoke
+  reports near the mill merged into one, plus sensor alerts from a spike.
+  It also showed that one spike can raise more than one sensor alert; that
+  is listed on the roadmap.

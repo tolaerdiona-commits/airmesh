@@ -1,0 +1,139 @@
+# Security design
+
+AirMesh is a portfolio project that runs on one machine. This page says what
+it defends against, how, and what it does not cover. It is not a claim that
+the system is safe to run on the open internet.
+
+## What is protected
+
+- **The broker** from clients that send malformed, oversized or endless
+  input, try to read or write topics they have no right to, or open too many
+  connections.
+- **The gateway** from browsers on other sites (CSRF, cross-site WebSocket
+  hijacking), oversized or malformed reports, and floods of requests.
+- **The AI service** from report text that tries to change what it does.
+- **The dashboard** from report text that tries to run script in the page.
+- **The repository** from leaked secrets.
+
+## Transport
+
+- Broker connections use TLS 1.3 only (`internal/tlsutil`). Clients verify
+  the broker certificate against a CA file. No code, test code included,
+  turns certificate verification off.
+- Dev certificates are created at startup by `certgen` into a Docker volume
+  and are never committed. The CA private key is thrown away after signing.
+  `certgen` regenerates a certificate that expires within a week.
+- The gateway serves plain HTTP on `127.0.0.1` by default. It can serve
+  HTTPS (TLS 1.3) with `-tls-cert` and `-tls-key`. The compose stack uses
+  plain HTTP because it only listens on loopback.
+
+## Authentication and authorisation
+
+- **Broker tokens:** `base64url(claims).base64url(HMAC-SHA256)` with the
+  topics a client may publish to and subscribe to, and an expiry of at most
+  24 hours. The MAC is compared in constant time. The key comes from
+  `AIRMESH_TOKEN_KEY`. Each role (sensors, gateway, AI service) gets its own
+  token with only the topics it needs. In compose, tokens last 24 hours and
+  are re-minted every 12.
+- **Resident sessions:** anonymous 15-minute tokens signed with a separate
+  key, `AIRMESH_SESSION_KEY`. The subject is random and names no person or
+  IP address.
+- Keys come only from environment variables. `.env.example` holds
+  placeholders; `scripts/gen-env.sh` writes random keys into `.env`, which is
+  ignored by git. Compose refuses to start without them.
+
+## Input handling
+
+- **Protocol:** the frame length is checked against the 64 KiB limit before
+  any buffer is allocated. Every header field and topic name is validated.
+  Unknown frame types, versions and flags are refused. The decoder is fuzzed
+  (`go test -fuzz`), with a short fuzz run in CI.
+- **Sockets:** every read and write has a deadline. `CONNECT` must arrive
+  within 5 seconds. Heartbeats close silent connections.
+- **Limits:** connections per IP, publishes per second per connection (token
+  bucket), subscriptions per connection, and 256 unacknowledged messages per
+  subscription. A slow consumer is disconnected rather than buffered without
+  limit.
+- **Gateway:** bodies over 4 KB are refused, JSON is decoded strictly
+  (unknown fields and trailing data refused), report text must be 3 to 500
+  characters with no control, zero-width or bidi characters, and locations
+  must be inside the synthetic city. Sessions and reports are rate limited
+  per IP and per token.
+- **AI service:** its HTTP API takes only `{"text"}` up to 500 characters,
+  with a 4 KB body limit enforced while reading. Messages from the broker
+  are validated before use; invalid ones are counted and dropped. The
+  incident and sensor tables have fixed caps.
+- **Dashboard:** every message from the gateway is validated again in the
+  browser. Report text is only rendered as React text; ESLint forbids
+  `dangerouslySetInnerHTML`, `innerHTML` and `outerHTML`, and a test checks
+  that HTML in a report stays text.
+
+## Report text is untrusted
+
+Report text is classified by an offline keyword and similarity model in the
+AI service. No language model is called. The text is only ever data: it
+cannot change prompts, settings, topics or what the service publishes,
+beyond being classified like any other report. Tests include reports written
+as instructions.
+
+## Browser protections
+
+- **CORS:** an exact allowlist from `AIRMESH_ALLOWED_ORIGINS`; wildcards are
+  refused at startup. Preflights from other origins get `403`.
+- **WebSocket:** the upgrade is refused with `403` when the `Origin` header
+  is not on the list.
+- **Headers:** the gateway, the AI service and the dashboard send a
+  Content Security Policy, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. The gateway's
+  responses are JSON, so its CSP is `default-src 'none'`. The dashboard's
+  CSP allows scripts and styles only from itself and network requests only
+  to the configured gateway, and it also sends a `Permissions-Policy` that
+  turns off camera, microphone, location and payment.
+
+## Containers and network
+
+- Only the gateway (8080) and dashboard (3000) publish ports, and only on
+  `127.0.0.1`. The broker, AI service and Prometheus are reachable only
+  inside the Docker network. Outside Docker, every service binds `127.0.0.1`
+  by default.
+- Every container runs as a non-root user, with a read-only filesystem, all
+  Linux capabilities dropped and `no-new-privileges`. The Go services use a
+  distroless image with no shell. Base images are pinned by digest. No
+  secret is built into an image.
+- The load generator refuses targets outside loopback and private address
+  ranges. The `probe` health check only accepts loopback addresses.
+
+## Supply chain
+
+- The Go code uses the standard library plus one WebSocket package. The AI
+  service uses FastAPI and Uvicorn. The dashboard uses React at run time.
+  Every dependency is pinned, with lockfiles committed, and recorded in
+  DECISIONS.md.
+- Python packages in the image are installed by hash. npm runs with
+  `ignore-scripts=true`, so no package install script runs.
+- CI runs `govulncheck`, `pip-audit`, `npm audit` and `gitleaks`. A
+  `gitleaks` pre-commit hook is installed by `scripts/install-hooks.sh`.
+
+## Known limits
+
+- One broker on one machine. A topic log survives a crash of the broker
+  process, but writes are fsynced every 100 ms by default, so up to 100 ms of
+  acknowledged messages can be lost on power loss. `-fsync-interval=-1ns`
+  fsyncs every append at a large throughput cost (see BENCHMARKS.md).
+- Tokens cannot be revoked before they expire; rotating `AIRMESH_TOKEN_KEY`
+  invalidates all of them.
+- The broker reads its certificate at startup; a renewed certificate needs a
+  broker restart.
+- The compose stack serves the gateway over plain HTTP on loopback. Putting
+  it on a network would need HTTPS and a real certificate.
+- Rate limits are per process and per IP. Behind a proxy, every client would
+  share one IP.
+- `govulncheck` needs network access that this project's build environment
+  did not have, so it has only run in CI.
+- The dashboard has not been tested in a real browser yet, only with jsdom
+  and Node against the real gateway.
+
+## Reporting a problem
+
+This is a personal project with no security contact yet. Open a private
+GitHub security advisory on the repository.

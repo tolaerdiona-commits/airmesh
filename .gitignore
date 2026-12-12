@@ -29,3 +29,4 @@ ai/.venv/
 .idea/
 .vscode/
 .DS_Store
+*.tsbuildinfo

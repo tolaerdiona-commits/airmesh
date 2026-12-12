@@ -62,8 +62,12 @@ jobs:
         run: uv sync --frozen
       - name: ruff
         run: |
-          uv run --frozen ruff check .
-          uv run --frozen ruff format --check .
+          uv run --frozen ruff check . ../../scripts
+          uv run --frozen ruff format --check . ../../scripts
+      - name: runtime lockfile matches uv.lock
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.lock" > /dev/null
+          diff <(grep -v '^#' requirements.lock) <(grep -v '^#' "$RUNNER_TEMP/requirements.lock")
       - name: tests, including end to end through the Go broker and gateway
         env:
           AIRMESH_REQUIRE_INTEGRATION: "1"
@@ -109,3 +113,12 @@ jobs:
         run: |
           go install github.com/zricethezav/gitleaks/v8@v8.28.0
           gitleaks git --no-banner --redact .
+
+  e2e:
+    runs-on: ubuntu-24.04
+    needs: [go, python, dashboard]
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build images, start the stack and run the end-to-end test
+        run: ./scripts/e2e.sh

@@ -156,6 +156,7 @@ func (c *conn) readLoop() {
 		if err != nil {
 			if ef := errorFor(err); ef != nil {
 				c.s.m.protocolErrs.Inc()
+				c.s.log.Warn("closing connection after bad frame", "subject", c.claims.Subject, "ip", c.ip, "err", err)
 				c.closeWith(ef)
 			}
 			return
@@ -204,6 +205,7 @@ func (c *conn) handle(f *protocol.Frame) bool {
 
 func (c *conn) fatal(code protocol.ErrorCode, id uint64, msg string) bool {
 	c.s.m.protocolErrs.Inc()
+	c.s.log.Warn("closing connection", "subject", c.claims.Subject, "ip", c.ip, "code", int(code), "reason", msg)
 	c.closeWith(protocol.ErrorFrame(code, id, true, msg))
 	return false
 }

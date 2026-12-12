@@ -79,13 +79,15 @@ func (s *subscription) run() {
 				f.Flags = protocol.FlagRedelivery
 				s.c.s.m.redelivered.Inc()
 			}
-			if !s.c.send(f) {
-				return
-			}
+			// Record the send before queueing: the client may ACK this offset
+			// before send returns.
 			next++
 			s.sent.Store(next)
 			if s.mark != nil {
 				storeMax(s.mark, next)
+			}
+			if !s.c.send(f) {
+				return
 			}
 			s.c.s.m.delivered.Inc()
 		}

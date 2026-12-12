@@ -315,3 +315,33 @@ func freeAddr(t *testing.T) string {
 	_ = ln.Close()
 	return addr
 }
+
+// TestAckRightAfterQueueing is a regression test for a race found by the load
+// generator: the broker recorded a delivery only after queueing it, so a client
+// that ACKed quickly could be told it acked an offset that was never sent. Here
+// the connection queue is unbuffered and the reader ACKs each frame the moment
+// it takes it, which hits that window almost every time without the fix.
+func TestAckRightAfterQueueing(t *testing.T) {
+	e := newEnv(t, func(c *Config) { c.MaxInflight = 2 })
+	const n = 20000
+	tl, err := e.srv.topic("readings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < n; i++ {
+		if _, err := tl.Append([]byte("x"), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := &conn{s: e.srv, out: make(chan *protocol.Frame), ctx: ctx, cancel: cancel}
+	sub := newSubscription(c, "readings", "", tl, true)
+	go sub.run()
+	for i := 0; i < n; i++ {
+		f := <-c.out
+		if !sub.ack(f.ID) {
+			t.Fatalf("ACK for delivered offset %d was rejected", f.ID)
+		}
+	}
+}

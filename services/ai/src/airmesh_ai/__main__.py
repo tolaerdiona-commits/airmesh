@@ -1,0 +1,111 @@
+"""Run the AI service: broker client plus HTTP server in one event loop.
+
+Settings come from flags or environment variables (flags win):
+
+    AIRMESH_BROKER        broker address, default 127.0.0.1:7443
+    AIRMESH_CA            CA certificate for the broker, default ./certs/ca.crt
+    AIRMESH_SERVER_NAME   broker certificate name, default localhost
+    AIRMESH_TOKEN_FILE    broker token for this service, default ./tokens/ai.token
+    AIRMESH_AI_ADDR       HTTP listen address, default 127.0.0.1:8090
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import os
+import signal
+import sys
+from pathlib import Path
+
+import uvicorn
+
+from . import amp
+from .api import create_app
+from .service import Service
+
+
+def _split(addr: str) -> tuple[str, int]:
+    host, sep, port = addr.rpartition(":")
+    if not sep or not port.isdigit() or not 0 < int(port) < 65536:
+        raise SystemExit(f"bad address {addr!r}, want host:port")
+    return host.strip("[]") or "127.0.0.1", int(port)
+
+
+def _token_reader(path: Path):
+    def read() -> str:
+        tok = path.read_text(encoding="ascii").strip()
+        if not tok or len(tok) > 4096:
+            raise ValueError("token file is empty or too large")
+        return tok
+
+    return read
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    env = os.environ.get
+    ap = argparse.ArgumentParser(prog="airmesh-ai", description="AirMesh AI service")
+    ap.add_argument("--broker", default=env("AIRMESH_BROKER", "127.0.0.1:7443"))
+    ap.add_argument("--ca", default=env("AIRMESH_CA", "./certs/ca.crt"))
+    ap.add_argument("--server-name", default=env("AIRMESH_SERVER_NAME", "localhost"))
+    ap.add_argument("--token-file", default=env("AIRMESH_TOKEN_FILE", "./tokens/ai.token"))
+    ap.add_argument("--addr", default=env("AIRMESH_AI_ADDR", "127.0.0.1:8090"))
+    ap.add_argument("--log-level", default=env("AIRMESH_LOG_LEVEL", "info"))
+    return ap.parse_args(argv)
+
+
+async def amain(args: argparse.Namespace) -> None:
+    host, port = _split(args.broker)
+    http_host, http_port = _split(args.addr)
+    token = _token_reader(Path(args.token_file))
+    token()  # fail fast on a missing token
+    client = amp.Client(host, port, amp.client_tls(args.ca), args.server_name, token, name="ai")
+    svc = Service(client)
+    app = create_app(svc.metrics, ready=client.connected.is_set)
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host=http_host,
+            port=http_port,
+            log_level=args.log_level,
+            access_log=False,
+            server_header=False,
+            timeout_keep_alive=5,
+            limit_concurrency=200,
+        )
+    )
+    server.install_signal_handlers = lambda: None  # signals are handled below
+
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        loop.add_signal_handler(sig, stop.set)
+
+    async def http() -> None:
+        try:
+            await server.serve()
+        finally:
+            stop.set()  # also stops the broker client if the server fails to start
+        if not server.started:
+            raise SystemExit("HTTP server failed to start")
+
+    async def stop_http() -> None:
+        await stop.wait()
+        server.should_exit = True
+
+    await asyncio.gather(svc.run(stop), http(), stop_http())
+
+
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
+    logging.basicConfig(
+        level=args.log_level.upper(),
+        stream=sys.stderr,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    asyncio.run(amain(args))
+
+
+if __name__ == "__main__":
+    main()

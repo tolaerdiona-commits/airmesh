@@ -1,0 +1,5 @@
+extend = "../services/ai/pyproject.toml"
+
+[lint.per-file-ignores]
+# The e2e test only opens fixed 127.0.0.1 URLs and runs fixed docker commands.
+"e2e.py" = ["S310", "S603", "S607"]

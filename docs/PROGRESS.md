@@ -108,3 +108,24 @@
   known vulnerabilities).
 - Known issues: wording outside the keyword lists becomes "other"; no LLM
   option; incidents live in memory.
+
+## Milestone 8: dashboard (v0.8.0)
+
+- Done: `dashboard/`, a React and Vite app with an SVG map of sensors and
+  alerts, an alert feed, filters by category and minimum severity, a
+  connection status indicator, and a WebSocket client that reconnects with
+  backoff. The AI service now counts a nearby sensor as backing a report only
+  when its AQI is above "moderate"; otherwise the reading is shown as context.
+- Tests: 44 Vitest tests. Message validation (15 bad alert cases, bad
+  sensors, oversized and non-JSON messages), state updates and caps, reconnect
+  timing and clean stop, the stream URL, and the UI: status, filters,
+  selection, and report text that contains HTML staying text.
+- Manual check: ran the broker, gateway, AI service and 60 simulated sensors
+  with spikes. The AI service raised two sensor alerts and one alert from a
+  posted report. The dashboard's stream client, run under Node against the
+  real gateway, received the snapshot first with no invalid messages. The
+  stream upgrade returned 101 for the allowed origin and 403 for another.
+- Not checked: the page in a real browser. The browser available to this
+  project cannot open localhost pages.
+- Checks: ESLint, TypeScript, production build, `npm audit` (0 known
+  vulnerabilities).

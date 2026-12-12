@@ -177,3 +177,30 @@ One entry per real choice: what, why, alternatives.
   `services/ai/uv.lock`. Prometheus output is written by hand (about 40
   lines) instead of adding prometheus-client. The tests call the ASGI app
   directly instead of adding httpx.
+
+## D14. Dashboard
+
+- **React 19, Vite 8, TypeScript 6** as the brief asks. TypeScript is 6.0.3,
+  not 7, because typescript-eslint 8.75 supports TypeScript below 6.1.
+- **The map is plain SVG** of the synthetic city: districts, one dot per
+  sensor colored by EPA AQI band, and a ring per alert sized by severity. No
+  map tiles, fonts or scripts are loaded from anywhere else, so the page
+  makes no outside requests and needs no API key.
+- **Every message is validated in the browser** (`src/validate.ts`) with the
+  same limits the gateway uses, even though the gateway already validated it.
+  Bad entries are dropped one by one; a message over 2 MB is dropped whole.
+- **Report text is only ever rendered as React text.** ESLint forbids
+  `dangerouslySetInnerHTML`, `innerHTML` and `outerHTML` in the dashboard
+  code, and a test renders a summary containing an `<img onerror>` tag and
+  checks that no image element appears.
+- **Reconnect** uses capped, jittered backoff (0.5 s doubling to 15 s). Each
+  new connection starts with a full snapshot from the gateway, so the client
+  keeps no replay state.
+- **The gateway URL** is set at build time with `VITE_GATEWAY_URL` (default
+  `http://localhost:8080`). The gateway must list the dashboard's origin in
+  `AIRMESH_ALLOWED_ORIGINS`; other origins get `403` on the stream.
+- **Dependencies:** react and react-dom at run time. Vite, the React plugin,
+  TypeScript, ESLint with typescript-eslint and the React hooks plugin,
+  Vitest, jsdom and Testing Library for development. Exact versions,
+  `package-lock.json` committed, `ignore-scripts=true` so no package install
+  script runs.

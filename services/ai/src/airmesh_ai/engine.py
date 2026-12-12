@@ -54,6 +54,7 @@ class Tuning:
     spike_cooldown: timedelta = timedelta(minutes=10)
     baseline_alpha: float = 0.05
     expire: timedelta = timedelta(hours=2)
+    confirm_aqi: int = 101
     max_sensors: int = 5000
     max_incidents: int = 2000
 
@@ -293,7 +294,9 @@ class Engine:
         inc.last_text = r.text.strip()
         if sensor and aqi >= inc.aqi:
             inc.aqi = aqi
-            if sensor not in inc.sensors:
+            # A nearby sensor only counts as backing the report (source "mixed")
+            # when it reads above "moderate"; otherwise it is context.
+            if aqi >= self.t.confirm_aqi and sensor not in inc.sensors:
                 inc.sensors.append(sensor)
             inc.sensor_note = _sensor_note(sensor, self.sensors[sensor].pm25, aqi)
         self._seen_reports[r.id] = inc.id

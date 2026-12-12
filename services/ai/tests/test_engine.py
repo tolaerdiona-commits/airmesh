@@ -64,6 +64,15 @@ def test_severity_takes_nearby_sensor_into_account(t0):
     e.add_reading(reading("s-0001", t0, 100.0))  # AQI 184
     inc = e.add_report(rep(1, t0 + timedelta(minutes=1), text="Some smoke from a fire"))
     assert inc.severity == "high" and inc.aqi == aqi_pm25(100.0)
+    assert inc.source == "mixed" and inc.sensors == ["s-0001"]
+
+
+def test_clean_nearby_sensor_is_context_only(t0):
+    e = Engine()
+    e.add_reading(reading("s-0001", t0, 12.0))  # AQI 56
+    inc = e.add_report(rep(1, t0 + timedelta(minutes=1), text="Some smoke from a fire"))
+    assert inc.source == "report" and inc.sensors == [] and inc.aqi == 56
+    assert "AQI 56" in inc.to_alert()["summary"]
 
 
 def test_spike_needs_consecutive_high_readings(t0):

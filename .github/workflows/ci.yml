@@ -34,6 +34,8 @@ jobs:
         run: |
           go test ./internal/protocol -run '^$' -fuzz '^FuzzDecode$' -fuzztime 20s
           go test ./internal/protocol -run '^$' -fuzz '^FuzzReader$' -fuzztime 20s
+          go test ./internal/gateway -run '^$' -fuzz '^FuzzReportInput$' -fuzztime 20s
+          go test ./internal/gateway -run '^$' -fuzz '^FuzzAlert$' -fuzztime 20s
       - name: govulncheck
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@v1.11.0

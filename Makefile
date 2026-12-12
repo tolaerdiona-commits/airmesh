@@ -19,6 +19,9 @@ test:
 
 fuzz-smoke:
 	$(GO) test ./internal/protocol -run '^$$' -fuzz '^FuzzDecode$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./internal/protocol -run '^$$' -fuzz '^FuzzReader$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./internal/gateway -run '^$$' -fuzz '^FuzzReportInput$$' -fuzztime $(FUZZTIME)
+	$(GO) test ./internal/gateway -run '^$$' -fuzz '^FuzzAlert$$' -fuzztime $(FUZZTIME)
 
 vuln:
 	govulncheck ./...

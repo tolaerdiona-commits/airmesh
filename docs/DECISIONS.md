@@ -139,3 +139,41 @@ One entry per real choice: what, why, alternatives.
   targets a newer Go than the one it was built with.
 - The numbers in BENCHMARKS.md were measured with go1.24.7 and are kept as
   recorded. They have not been re-run with 1.27.5.
+
+## D13. AI service
+
+- **Rules, not a model.** Category comes from weighted keyword stems (English
+  and some Albanian), severity from symptom words plus the nearest sensor's
+  AQI. It runs offline with no downloads, is fast, and every decision can be
+  explained. The cost is coverage: wording outside the lists falls to "other".
+  A small local model would cover more wording but adds a large download and
+  makes results harder to explain; it is on the roadmap.
+- **No LLM.** The brief allows an optional, off-by-default LLM. None is
+  implemented. If one is added, report text must stay data: it goes in a
+  user message, never in the system prompt, and the model's output is parsed
+  into the same fixed fields and validated like any other input.
+- **Text similarity** is a hashed character 3 to 5-gram vector with cosine
+  similarity, not a learned embedding. It handles typos and shared phrasing,
+  not meaning. On the synthetic data, place, time and category do most of the
+  de-duplication; text similarity decides only when categories differ.
+- **Thresholds** (500 m, 30 minutes, similarity 0.03 for the same category and
+  0.35 for different ones) were chosen on the dev templates only. Results on
+  the separate test templates are in `EVALUATION.md`.
+- **Sensor spikes** need two readings in a row at or above 35.5 µg/m³ PM2.5
+  (the start of the "unhealthy for sensitive groups" band) and at least twice
+  the sensor's running baseline, with a 10-minute cooldown per sensor. One
+  noisy reading does not raise an alert.
+- **State is in memory.** On start the service reads the whole `reports` log
+  without a durable cursor, so incidents are rebuilt after a restart.
+  Incidents older than two hours are not published again. Readings are read
+  live only, so sensor baselines start again after a restart.
+- **Limits:** 5,000 sensors and 2,000 incidents in memory (the oldest incident
+  is dropped first), reports up to 8 KB, readings up to 4 KB.
+- **HTTP:** FastAPI on 127.0.0.1:8090 with `/healthz`, `/metrics` and
+  `POST /v1/classify` (for testing; 4 KB body limit, enforced while reading
+  even without a Content-Length). The OpenAPI and docs pages are turned off.
+- **Dependencies:** fastapi 0.168.0 and uvicorn 0.56.0 at run time; pytest,
+  pytest-asyncio, ruff and pip-audit for development. All pinned in
+  `services/ai/uv.lock`. Prometheus output is written by hand (about 40
+  lines) instead of adding prometheus-client. The tests call the ASGI app
+  directly instead of adding httpx.

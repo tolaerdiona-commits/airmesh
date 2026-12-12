@@ -82,3 +82,29 @@
 - Known issues: sensor and alert state is in memory and rebuilt from the
   broker on restart (alerts from the start of the log, sensors from new
   readings).
+
+## Milestone 7: AI service (v0.7.0)
+
+- Done: `services/ai`, a Python 3.13 package with an asyncio AMP client
+  (TLS 1.3, reconnects, resends unacknowledged publishes), keyword
+  classifier, character n-gram similarity, incident engine with report
+  de-duplication and sensor spike detection, alert publishing, and a FastAPI
+  app for health, metrics and a classify endpoint. Runs fully offline.
+- Toolchain: moved Go to 1.27.5 and golangci-lint to v2.16.0 (D12), because
+  the vulnerability scanner no longer builds with Go 1.24. This fixed the
+  CI failure in the `govulncheck` step.
+- Tests: 95 Python tests. Codec round trip and 8 malformed-frame cases, the
+  length check before reading, classifier categories and severities, AQI
+  matching the Go code, merge and no-merge cases, duplicate delivery, spike
+  rules and cooldown, caps and expiry, payload validation, the service's
+  alert flow, API status codes and body limits, and one end-to-end test that
+  starts the real broker and gateway, posts two reports through the REST API
+  and reads the merged alert back from the gateway.
+- Evaluation: `docs/EVALUATION.md`. On the held-out synthetic test templates,
+  category accuracy 0.996, severity accuracy 0.966, de-duplication pair F1
+  0.931 (0.868 when incidents are crowded into one hour). The templates were
+  written by the same author as the rules.
+- Checks: ruff lint and format, pip-audit on the locked requirements (no
+  known vulnerabilities).
+- Known issues: wording outside the keyword lists becomes "other"; no LLM
+  option; incidents live in memory.

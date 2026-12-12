@@ -1,0 +1,23 @@
+# Keep the build context small and free of secrets.
+.git
+.github
+.env
+*.env.local
+certs
+tokens
+data
+bin
+dist
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/*.tsbuildinfo
+*.pem
+*.key
+*.crt
+*.log
+coverage.out
+docs

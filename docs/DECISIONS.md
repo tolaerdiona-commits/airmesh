@@ -204,3 +204,36 @@ One entry per real choice: what, why, alternatives.
   Vitest, jsdom and Testing Library for development. Exact versions,
   `package-lock.json` committed, `ignore-scripts=true` so no package install
   script runs.
+
+## D15. Containers and compose
+
+- **One Go image** builds every command (`broker`, `gateway`, `loadgen`,
+  `certgen`, `tokengen`, `probe`) and compose picks the command. The final
+  stage is distroless `static-debian12:nonroot` (uid 65532): no shell, no
+  package manager. Base images are pinned by digest.
+- **`probe`** is a 100-line health check for the distroless images, which
+  have no curl. It only accepts literal loopback addresses, so it cannot be
+  pointed at another host.
+- **AI image:** `python:3.13-slim`, runs as uid 65532. Runtime packages are
+  installed from `services/ai/requirements.lock` with `--require-hashes
+  --no-deps --only-binary=:all:`. That file is exported from `uv.lock`
+  (`make py-lock`) and CI fails if the two disagree. The service runs from
+  `PYTHONPATH`, so no build backend is installed in the image.
+- **Dashboard image:** built with Node 22, served by
+  `nginx-unprivileged` (uid 101). The CSP's `connect-src` is written at build
+  time from `VITE_GATEWAY_URL`, so the page can only talk to that one gateway.
+  Only GET and HEAD are served.
+- **Compose:** only the gateway (8080) and dashboard (3000) are published, on
+  `127.0.0.1`. Every service is read-only with all capabilities dropped and
+  `no-new-privileges`. Keys come from `.env` (`scripts/gen-env.sh` writes
+  random ones and refuses to overwrite); compose refuses to start without
+  them. `certgen` runs on every start and regenerates the dev certificate
+  when it is missing or expires within a week. `tokens-init` mints 24-hour
+  role tokens and `tokens` re-mints them every 12 hours. Prometheus is behind
+  the `metrics` profile and publishes no port.
+- **Load generator guard:** `loadgen` resolves its target and refuses
+  anything outside loopback and private ranges, so it cannot be pointed at a
+  host outside the machine or the Docker network.
+- **End-to-end test** (`scripts/e2e.sh`, `scripts/e2e.py`, standard library
+  only) builds and starts the stack, runs the checks and removes everything,
+  volumes included. CI runs it after the other jobs pass.

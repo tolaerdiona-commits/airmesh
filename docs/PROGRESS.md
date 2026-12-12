@@ -129,3 +129,25 @@
   project cannot open localhost pages.
 - Checks: ESLint, TypeScript, production build, `npm audit` (0 known
   vulnerabilities).
+
+## Milestone 9: compose, metrics, end-to-end test (v0.9.0)
+
+- Done: Dockerfiles for the Go services, the AI service and the dashboard;
+  `docker-compose.yml` with certificate and token setup, broker, gateway, AI
+  service, 150 simulated sensors, dashboard and an optional Prometheus;
+  `scripts/gen-env.sh`; the `probe` health check; a guard in `loadgen`
+  against non-local targets; `certgen` now replaces certificates that expire
+  within a week.
+- End-to-end test, 19 checks, all passing locally in about 30 seconds on
+  prebuilt images: only gateway and dashboard published and only on
+  127.0.0.1; no container runs as root; sensor readings reach the gateway; a
+  report becomes an alert; a sensor spike becomes an alert; oversized reports
+  and bad session tokens are refused; the stream accepts the dashboard origin
+  (snapshot first) and refuses another; CORS allows only the dashboard; the
+  dashboard is served with its CSP and refuses POST; after a broker restart a
+  new report is accepted and becomes an alert; Prometheus scrapes the broker,
+  gateway and AI service.
+- Image sizes: Go services 54 MB, AI service 201 MB, dashboard 82 MB.
+- Local builds in this environment needed the network proxy's certificate
+  added at build time; that is done by a wrapper outside the repo, and the
+  committed Dockerfiles are what CI builds.

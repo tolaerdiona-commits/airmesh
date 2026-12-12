@@ -18,6 +18,9 @@ linters:
         - fmt.Fprintf
         - fmt.Fprintln
   exclusions:
+    paths:
+      - dashboard/node_modules
+      - services/ai/.venv
     rules:
       - path: _test\.go
         linters: [gosec, noctx, errcheck, revive, bodyclose]

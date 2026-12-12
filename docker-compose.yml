@@ -1,0 +1,178 @@
+# AirMesh local stack. Only the gateway (8080) and dashboard (3000) are
+# published, and only on 127.0.0.1. Secrets come from .env; create it with
+# scripts/gen-env.sh. Prometheus runs with: docker compose --profile metrics up
+
+name: airmesh
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+
+x-go: &go
+  <<: *hardening
+  image: airmesh-go:dev
+  build:
+    context: .
+    dockerfile: Dockerfile
+
+services:
+  certgen:
+    <<: *go
+    restart: "no"
+    command: ["certgen", "-out", "/certs", "-hosts", "localhost,127.0.0.1,broker", "-skip-if-present"]
+    volumes:
+      - certs:/certs
+
+  tokens-init:
+    <<: *go
+    restart: "no"
+    command: ["tokengen", "-out", "/tokens", "-ttl", "24h"]
+    environment:
+      AIRMESH_TOKEN_KEY: ${AIRMESH_TOKEN_KEY:?set AIRMESH_TOKEN_KEY in .env (scripts/gen-env.sh)}
+    volumes:
+      - tokens:/tokens
+
+  tokens:
+    <<: *go
+    command: ["tokengen", "-out", "/tokens", "-ttl", "24h", "-every", "12h"]
+    environment:
+      AIRMESH_TOKEN_KEY: ${AIRMESH_TOKEN_KEY:?set AIRMESH_TOKEN_KEY in .env (scripts/gen-env.sh)}
+    volumes:
+      - tokens:/tokens
+    depends_on:
+      tokens-init: { condition: service_completed_successfully }
+
+  broker:
+    <<: *go
+    command:
+      - broker
+      - -addr=0.0.0.0:7443
+      - -metrics-addr=0.0.0.0:9101
+      - -data=/data/broker
+      - -tls-cert=/certs/server.crt
+      - -tls-key=/certs/server.key
+    environment:
+      AIRMESH_TOKEN_KEY: ${AIRMESH_TOKEN_KEY:?set AIRMESH_TOKEN_KEY in .env (scripts/gen-env.sh)}
+    volumes:
+      - certs:/certs:ro
+      - broker-data:/data
+    depends_on:
+      certgen: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "probe", "-http", "http://127.0.0.1:9101/metrics"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  gateway:
+    <<: *go
+    command:
+      - gateway
+      - -addr=0.0.0.0:8080
+      - -metrics-addr=0.0.0.0:9102
+      - -broker=broker:7443
+      - -ca=/certs/ca.crt
+      - -server-name=broker
+      - -token-file=/tokens/gateway.token
+    environment:
+      AIRMESH_SESSION_KEY: ${AIRMESH_SESSION_KEY:?set AIRMESH_SESSION_KEY in .env (scripts/gen-env.sh)}
+      AIRMESH_ALLOWED_ORIGINS: ${AIRMESH_ALLOWED_ORIGINS:-http://localhost:3000}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - certs:/certs:ro
+      - tokens:/tokens:ro
+    depends_on:
+      broker: { condition: service_healthy }
+      tokens-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "probe", "-http", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  ai:
+    <<: *hardening
+    image: airmesh-ai:dev
+    build:
+      context: services/ai
+    environment:
+      AIRMESH_BROKER: broker:7443
+      AIRMESH_CA: /certs/ca.crt
+      AIRMESH_SERVER_NAME: broker
+      AIRMESH_TOKEN_FILE: /tokens/ai.token
+      AIRMESH_AI_ADDR: 0.0.0.0:8090
+    tmpfs:
+      - /tmp
+    volumes:
+      - certs:/certs:ro
+      - tokens:/tokens:ro
+    depends_on:
+      broker: { condition: service_healthy }
+      tokens-init: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=2).status == 200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  sensors:
+    <<: *go
+    command:
+      - loadgen
+      - -addr=broker:7443
+      - -ca=/certs/ca.crt
+      - -server-name=broker
+      - -token-file=/tokens/sensors.token
+      - -sensors=${AIRMESH_SENSORS:-150}
+      - -conns=4
+      - -rate=0.5
+      - -duration=0
+      - -spike-every=${AIRMESH_SPIKE_EVERY:-40s}
+    volumes:
+      - certs:/certs:ro
+      - tokens:/tokens:ro
+    depends_on:
+      broker: { condition: service_healthy }
+      tokens-init: { condition: service_completed_successfully }
+
+  dashboard:
+    <<: *hardening
+    image: airmesh-dashboard:dev
+    build:
+      context: dashboard
+      args:
+        VITE_GATEWAY_URL: http://localhost:8080
+    ports:
+      - "127.0.0.1:3000:8080"
+    tmpfs:
+      - /tmp
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  prometheus:
+    <<: *hardening
+    image: prom/prometheus:v3.8.1@sha256:2b6f734e372c1b4717008f7d0a0152316aedd4d13ae17ef1e3268dbfaf68041b
+    profiles: [metrics]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=1d
+      - --web.listen-address=127.0.0.1:9090
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    depends_on:
+      broker: { condition: service_healthy }
+      gateway: { condition: service_healthy }
+
+volumes:
+  certs:
+  tokens:
+  broker-data:
+  prometheus-data:

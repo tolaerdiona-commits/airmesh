@@ -1,0 +1,15 @@
+# Scrapes the broker, gateway and AI service inside the compose network.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: broker
+    static_configs:
+      - targets: ["broker:9101"]
+  - job_name: gateway
+    static_configs:
+      - targets: ["gateway:9102"]
+  - job_name: ai
+    static_configs:
+      - targets: ["ai:8090"]

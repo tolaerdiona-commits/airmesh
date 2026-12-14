@@ -20,11 +20,15 @@ export function AlertFeed({
   return (
     <ol className="feed" aria-label="Alerts">
       {alerts.map((a) => (
-        <li key={a.id} className={`card sev-${a.severity}${a.id === selected ? " selected" : ""}`}>
+        <li
+          key={a.id}
+          className={`card sev-${a.severity}${a.status === "cleared" ? " cleared" : ""}${a.id === selected ? " selected" : ""}`}
+        >
           <button type="button" onClick={() => onSelect(a.id)} aria-pressed={a.id === selected}>
             <span className="card-title">{a.title}</span>
             <span className="meta">
               <span className="badge">{SEVERITY_LABEL[a.severity]}</span>
+              {a.status === "cleared" && <span className="badge cleared-badge">Cleared</span>}
               <span>{CATEGORY_LABEL[a.category]}</span>
               {a.aqi > 0 && <span>AQI {a.aqi}</span>}
               <span>{timeAgo(a.updated, now)}</span>

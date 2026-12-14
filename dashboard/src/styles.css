@@ -74,3 +74,9 @@ aside { display: flex; flex-direction: column; gap: 0.75rem; max-height: calc(10
 .summary { font-size: 0.9rem; overflow-wrap: anywhere; white-space: pre-line; }
 .empty { color: var(--muted); }
 footer { padding: 0.5rem 1.25rem; color: var(--muted); font-size: 0.8rem; }
+
+/* Cleared alerts: sensors are back to normal. Hidden unless "Show cleared" is on. */
+.card.cleared button { border-left-color: #94a3b8; opacity: 0.7; }
+.cleared-badge { color: #15803d; }
+.alert-marker.cleared { opacity: 0.35; stroke-dasharray: 3 3; }
+.show-cleared { display: block; margin-top: 0.4rem; }

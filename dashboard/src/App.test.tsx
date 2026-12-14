@@ -43,6 +43,22 @@ describe("Dashboard", () => {
     expect(within(feed).getByText("Smoke alert")).toBeTruthy();
   });
 
+  it("hides cleared alerts until asked", () => {
+    const state = stateWith([
+      alert({ id: "a-1", title: "Smoke alert" }),
+      alert({ id: "a-2", title: "Old spike", status: "cleared" }),
+    ]);
+    render(<Dashboard state={state} status="live" />);
+    const feed = screen.getByRole("list", { name: "Alerts" });
+    expect(within(feed).queryByText("Old spike")).toBeNull();
+    expect(document.querySelectorAll(".alert-marker")).toHaveLength(1);
+
+    fireEvent.click(screen.getByLabelText("Show cleared alerts"));
+    expect(within(feed).getByText("Old spike")).toBeTruthy();
+    expect(within(feed).getByText("Cleared")).toBeTruthy();
+    expect(document.querySelectorAll(".alert-marker.cleared")).toHaveLength(1);
+  });
+
   it("selects an alert from the feed and the map", () => {
     render(<Dashboard state={stateWith()} status="live" />);
     const button = screen.getByRole("button", { pressed: false });

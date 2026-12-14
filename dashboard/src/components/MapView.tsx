@@ -53,7 +53,7 @@ export function MapView({
       {alerts.map((a) => (
         <g
           key={a.id}
-          className={`alert-marker sev-${a.severity}${a.id === selected ? " selected" : ""}`}
+          className={`alert-marker sev-${a.severity}${a.status === "cleared" ? " cleared" : ""}${a.id === selected ? " selected" : ""}`}
           onClick={() => onSelect(a.id)}
           role="button"
           tabIndex={0}

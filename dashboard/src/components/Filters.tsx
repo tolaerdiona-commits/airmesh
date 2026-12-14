@@ -4,11 +4,13 @@ import { CATEGORIES, SEVERITIES, type Category, type Severity } from "../types";
 export interface FilterState {
   categories: ReadonlySet<Category>;
   minSeverity: Severity;
+  showCleared: boolean;
 }
 
 export const allCategories: FilterState = {
   categories: new Set(CATEGORIES),
   minSeverity: "low",
+  showCleared: false,
 };
 
 export function Filters({
@@ -50,6 +52,14 @@ export function Filters({
             </option>
           ))}
         </select>
+      </label>
+      <label className="show-cleared">
+        <input
+          type="checkbox"
+          checked={value.showCleared}
+          onChange={() => onChange({ ...value, showCleared: !value.showCleared })}
+        />
+        Show cleared alerts
       </label>
     </fieldset>
   );

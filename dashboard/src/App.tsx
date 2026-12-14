@@ -22,7 +22,8 @@ export function Dashboard({ state, status }: { state: LiveState; status: Status 
       sortedAlerts(state.alerts).filter(
         (a) =>
           filters.categories.has(a.category) &&
-          SEVERITY_RANK[a.severity] >= SEVERITY_RANK[filters.minSeverity],
+          SEVERITY_RANK[a.severity] >= SEVERITY_RANK[filters.minSeverity] &&
+          (filters.showCleared || a.status !== "cleared"),
       ),
     [state.alerts, filters],
   );

@@ -39,6 +39,7 @@ describe("parseAlert", () => {
     { category: "fire" },
     { severity: "extreme" },
     { source: "admin" },
+    { status: "resolved" },
     { aqi: 501 },
     { aqi: 1.5 },
     { lat: 1 },
@@ -52,6 +53,13 @@ describe("parseAlert", () => {
     { updated: "2026-03-01T12:00:00" },
   ])("rejects %o", (change) => {
     expect(parseAlert({ ...alert(), ...change })).toBeNull();
+  });
+
+  it("reads a missing status as active", () => {
+    const noStatus: Record<string, unknown> = { ...alert() };
+    delete noStatus.status;
+    expect(parseAlert(noStatus)?.status).toBe("active");
+    expect(parseAlert({ ...alert(), status: "cleared" })?.status).toBe("cleared");
   });
 
   it("drops unknown fields", () => {

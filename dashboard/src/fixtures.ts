@@ -26,6 +26,7 @@ export function alert(over: Partial<Alert> = {}): Alert {
     category: "smoke",
     severity: "high",
     source: "report",
+    status: "active",
     aqi: 160,
     title: "Smoke near Old Town",
     summary: "2 resident reports.",

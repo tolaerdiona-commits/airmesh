@@ -15,6 +15,9 @@ export type Severity = (typeof SEVERITIES)[number];
 export const SOURCES = ["sensor", "report", "mixed"] as const;
 export type Source = (typeof SOURCES)[number];
 
+export const STATUSES = ["active", "cleared"] as const;
+export type AlertStatus = (typeof STATUSES)[number];
+
 // US EPA AQI bands, as the gateway names them.
 export const AQI_BANDS = [
   "good",
@@ -48,6 +51,8 @@ export interface Alert {
   category: Category;
   severity: Severity;
   source: Source;
+  /** "cleared" once the sensors behind a sensor-only alert are back to normal. */
+  status: AlertStatus;
   aqi: number;
   title: string;
   summary: string;

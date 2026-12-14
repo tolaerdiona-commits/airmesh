@@ -8,6 +8,7 @@ import {
   CITY,
   SEVERITIES,
   SOURCES,
+  STATUSES,
   type Alert,
   type Sensor,
   type ServerMessage,
@@ -58,6 +59,9 @@ export function parseAlert(v: unknown): Alert | null {
   if (!inCity(v.lat, v.lon)) return null;
   if (!oneOf(CATEGORIES, v.category) || !oneOf(SEVERITIES, v.severity)) return null;
   if (!oneOf(SOURCES, v.source) || !isNum(v.aqi, 0, 500) || !Number.isInteger(v.aqi)) return null;
+  // Older gateways send no status; treat that as active.
+  const status = v.status === undefined ? "active" : v.status;
+  if (!oneOf(STATUSES, status)) return null;
   if (!isStr(v.title, 1, 120) || !isStr(v.summary, 0, 600)) return null;
   if (!isNum(v.reports, 0, 1e9) || !Number.isInteger(v.reports)) return null;
   if (!Array.isArray(v.sensors) || v.sensors.length > 20 || !v.sensors.every(isId)) return null;
@@ -70,6 +74,7 @@ export function parseAlert(v: unknown): Alert | null {
     category: v.category,
     severity: v.severity,
     source: v.source,
+    status,
     aqi: v.aqi,
     title: v.title,
     summary: v.summary,

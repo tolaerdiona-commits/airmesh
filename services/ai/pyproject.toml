@@ -3,6 +3,7 @@ name = "airmesh-ai"
 version = "0.7.0"
 description = "AirMesh AI service: offline classification, spike detection and de-duplication of air quality reports"
 requires-python = ">=3.13"
+license = "MIT"
 dependencies = [
     "fastapi==0.168.0",
     "uvicorn==0.56.0",

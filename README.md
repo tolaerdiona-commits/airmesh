@@ -222,3 +222,7 @@ Not built yet:
 - [docs/PROGRESS.md](docs/PROGRESS.md): what each milestone delivered and how it was checked
 - [docs/SECURITY.md](docs/SECURITY.md): security design and known limits
 - [docs/BENCHMARKS.md](docs/BENCHMARKS.md) and [docs/EVALUATION.md](docs/EVALUATION.md): measured results
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

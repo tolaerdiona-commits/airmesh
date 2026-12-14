@@ -2,6 +2,7 @@
   "name": "airmesh-dashboard",
   "version": "0.8.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.22.2"

@@ -104,11 +104,17 @@ class Incident:
         parts = []
         if self.reports:
             parts.append(f"{self.reports} resident report{'s' if self.reports != 1 else ''}")
+        if not self.reports and len(self.sensors) > 1:
+            parts.append(f"{len(self.sensors)} sensors above unhealthy levels")
         if self.sensor_note:
             parts.append(self.sensor_note)
         summary = "; ".join(parts) + "."
         if self.cleared:
-            summary = "Cleared: readings are back below unhealthy levels. " + summary
+            last = self.sensor_note.replace(" reads ", " at ")
+            summary = (
+                "Cleared: readings are back below unhealthy levels. "
+                f"Last unhealthy reading: {last}."
+            )
         if self.last_text:
             quote = self.last_text if len(self.last_text) <= 200 else self.last_text[:197] + "..."
             summary += f' Latest report: "{quote}"'

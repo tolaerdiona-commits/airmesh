@@ -210,6 +210,7 @@ def test_one_plume_over_several_sensors_is_one_incident(t0):
     assert a.id == b.id == c.id
     assert a.sensors == ["s-0001", "s-0002", "s-0003"]
     assert abs(a.lon - 0.080) < 1e-9  # centred on its sensors
+    assert "3 sensors above unhealthy levels" in a.to_alert()["summary"]
     far = _spike(e, "s-0004", t + timedelta(seconds=30), lon=0.125)  # about 5 km away
     assert far.id != a.id
 
@@ -227,6 +228,7 @@ def test_sensor_incident_clears_when_readings_recover(t0):
     alert = inc.to_alert()
     check_alert(alert)
     assert alert["status"] == "cleared" and alert["summary"].startswith("Cleared")
+    assert "Last unhealthy reading: sensor s-0001 at PM2.5" in alert["summary"]
     assert e.sweep(t + timedelta(minutes=10)) == []  # only once
     # A later spike in the same place opens a new incident.
     again = _spike(e, "s-0001", t + timedelta(minutes=20))

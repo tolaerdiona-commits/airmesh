@@ -237,3 +237,19 @@ One entry per real choice: what, why, alternatives.
 - **End-to-end test** (`scripts/e2e.sh`, `scripts/e2e.py`, standard library
   only) builds and starts the stack, runs the checks and removes everything,
   volumes included. CI runs it after the other jobs pass.
+
+## D16. Browser tests
+
+- **Playwright** (`@playwright/test` 1.63.0, dev dependency, exact pin) runs
+  the dashboard in real Chromium and Firefox against the compose stack. The
+  browsers come from the official image
+  `mcr.microsoft.com/playwright:v1.63.0-noble`, pinned by digest, rather than
+  a download at test time. The image and the npm package must have the same
+  version.
+- The tests check that the page connects and draws live sensors with no
+  console errors, that a posted report shows up in the feed and can be
+  selected on the map, that HTML in report text stays text, that the filters
+  work, and that the CSP stops the page from reaching any other host.
+- The tests honour the gateway's rate limits (they wait for `Retry-After`)
+  rather than raising them for testing, so a full run takes about three
+  minutes.

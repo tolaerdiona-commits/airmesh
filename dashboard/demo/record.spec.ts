@@ -73,12 +73,20 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await caption(page, "A spike across several sensors becomes one sensor alert");
   await shot(page, "03-sensor-spike");
 
+  await caption(page, "Filters hide categories or raise the minimum severity", 1500);
+  await page.getByLabel("Other", { exact: true }).uncheck();
+  await caption(page, "Unticking 'Other' hides the sensor-only alerts");
+  await page.getByLabel("Other", { exact: true }).check();
+  await page.getByLabel(/Minimum severity/).selectOption("severe");
+  await caption(page, "Minimum severity 'Severe' keeps only the worst ones");
+  await page.getByLabel(/Minimum severity/).selectOption("low");
+
   await caption(page, "When the sensors recover, the alert is cleared and hidden", 1000);
   await page.getByLabel("Show cleared alerts").check();
   await expect(page.locator("ol.feed li.cleared").first()).toBeVisible();
   await caption(page, "Tick 'Show cleared alerts' to see them again");
   await shot(page, "04-cleared");
 
-  await caption(page, "Go broker, Python AI service, React dashboard: all open to inspect", 4000);
+  await caption(page, "A Go broker, a Python AI service and a React dashboard, all tested in CI", 4000);
   expect(problems).toEqual([]);
 });

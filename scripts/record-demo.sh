@@ -19,8 +19,9 @@ fi
 build=--build
 if [ "${1:-}" = "--no-build" ]; then build=--no-build; fi
 [ -e .env ] || ./scripts/gen-env.sh
-# Spikes every 20 seconds so the walkthrough does not wait long.
-AIRMESH_SPIKE_EVERY=20s docker compose up -d $build --wait --wait-timeout 300
+# Spikes every 20 seconds, and recovered alerts clear after 30 seconds
+# instead of two minutes, so the walkthrough does not wait long.
+AIRMESH_SPIKE_EVERY=20s AIRMESH_CLEAR_AFTER=30 docker compose up -d $build --wait --wait-timeout 300
 
 rm -rf "$out" && mkdir -p "$out"
 docker run --rm --network host --ipc host \
@@ -34,7 +35,7 @@ if command -v ffmpeg >/dev/null 2>&1; then
   ffmpeg -loglevel error -y -i "$out/airmesh-demo.webm" \
     -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$out/airmesh-demo.mp4"
   ffmpeg -loglevel error -y -i "$out/airmesh-demo.webm" \
-    -vf "fps=8,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse" \
+    -vf "fps=5,scale=800:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle" \
     "$out/airmesh-demo.gif"
 fi
 echo "Demo written to $out. Stop the stack with: docker compose down"

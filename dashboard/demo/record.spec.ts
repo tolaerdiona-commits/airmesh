@@ -1,6 +1,7 @@
 // A narrated walkthrough of the dashboard, recorded as a video. It posts
 // synthetic resident reports (fake text, fake places) and waits for real
-// sensor spikes from the load generator. Screenshots go next to the video.
+// sensor spikes from the load generator. Every sensor and place is in a
+// made-up city. Screenshots go next to the video.
 import { expect, test, type Page } from "@playwright/test";
 import { postReport, watchPage } from "../e2e/helpers";
 
@@ -46,6 +47,7 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await expect(page.locator("svg.map circle.sensor").first()).toBeVisible();
   await caption(page, "AirMesh: 150 simulated air quality sensors streaming live over TLS 1.3");
   await caption(page, "Each dot is a sensor, coloured by its PM2.5 air quality index");
+  await caption(page, "The shaded layer estimates the air between sensors, from those within 1.5 km");
   await shot(page, "01-live-map");
 
   await caption(page, "A resident reports smoke near the old mill", 1500);
@@ -61,6 +63,29 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await caption(page, "Both reports are merged into one alert, shown on the map");
   await shot(page, "02-merged-report");
 
+  await caption(page, "Search any place in the city to see the air there", 1500);
+  await page.getByRole("combobox", { name: "Search a place" }).pressSequentially("old mill", { delay: 90 });
+  await page.waitForTimeout(600);
+  await page.getByRole("option", { name: /Old Mill/ }).click();
+  await expect(page.getByRole("region", { name: "Air at Old Mill" })).toBeVisible();
+  await caption(page, "The map zooms in, and the card shows the estimated AQI, the nearest sensor and nearby alerts", 5000);
+  await shot(page, "03-place-search");
+
+  await caption(page, "Drag to move around, and click anywhere to check that spot", 1500);
+  const map = page.locator(".map-frame");
+  const box = await map.boundingBox();
+  if (!box) throw new Error("map not laid out");
+  await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.6, { steps: 15 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  await page.mouse.click(box.x + box.width * 0.62, box.y + box.height * 0.38);
+  await expect(page.getByRole("region", { name: "Air at Point on the map" })).toBeVisible();
+  await caption(page, "Each point gets its own estimate, or a plain 'no estimate' when no sensor is near");
+  await page.getByRole("button", { name: "Show the whole city" }).click();
+  await page.getByRole("button", { name: "Close" }).click();
+
   await postReport(request, "Clouds of dust from the building site on the ridge road", 0.082, 0.118);
   await caption(page, "Reports are untrusted text: they can only ever be labelled, never obeyed");
 
@@ -71,7 +96,7 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await expect(spike).toBeVisible();
   await spike.locator("button").first().click();
   await caption(page, "A spike across several sensors becomes one sensor alert");
-  await shot(page, "03-sensor-spike");
+  await shot(page, "04-sensor-spike");
 
   await caption(page, "Filters hide categories or raise the minimum severity", 1500);
   await page.getByLabel("Other", { exact: true }).uncheck();
@@ -85,7 +110,7 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await page.getByLabel("Show cleared alerts").check();
   await expect(page.locator("ol.feed li.cleared").first()).toBeVisible();
   await caption(page, "Tick 'Show cleared alerts' to see them again");
-  await shot(page, "04-cleared");
+  await shot(page, "05-cleared");
 
   await caption(page, "A Go broker, a Python AI service and a React dashboard, all tested in CI", 4000);
   expect(problems).toEqual([]);

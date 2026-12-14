@@ -1,5 +1,5 @@
 #!/bin/sh
-# Records a narrated walkthrough of the dashboard as a video, plus four
+# Records a narrated walkthrough of the dashboard as a video, plus five
 # screenshots, into ./demo-out (not committed). Starts the stack if needed,
 # posts a few synthetic resident reports and waits for real sensor spikes.
 # Takes about four minutes. Needs dashboard/node_modules (npm ci) and Docker;

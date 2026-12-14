@@ -104,6 +104,9 @@ services:
       AIRMESH_SERVER_NAME: broker
       AIRMESH_TOKEN_FILE: /tokens/ai.token
       AIRMESH_AI_ADDR: 0.0.0.0:8090
+      # Optional local model, off when empty. See docs/DECISIONS.md D18.
+      AIRMESH_LLM_URL: ${AIRMESH_LLM_URL:-}
+      AIRMESH_LLM_MODEL: ${AIRMESH_LLM_MODEL:-}
     tmpfs:
       - /tmp
     volumes:

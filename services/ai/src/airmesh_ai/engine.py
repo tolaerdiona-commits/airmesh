@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from . import geo
-from .classify import classify_text, max_severity, severity_from_aqi
+from .classify import Classification, classify_text, max_severity, severity_from_aqi
 from .textvec import Vector, add_into, cosine, vectorise
 
 
@@ -261,13 +261,17 @@ class Engine:
                     best, which = a, sid
         return best, which
 
-    def add_report(self, r: Report) -> Incident | None:
+    def seen_report(self, report_id: str) -> bool:
+        return report_id in self._seen_reports
+
+    def add_report(self, r: Report, cls: Classification | None = None) -> Incident | None:
         """Process a report. Returns the incident it created or changed, or
-        None for a duplicate delivery of a report already counted."""
+        None for a duplicate delivery of a report already counted. ``cls``
+        replaces the offline classification when given."""
         if r.id in self._seen_reports:
             return None
         self._expire(r.ts)
-        cls = classify_text(r.text)
+        cls = cls or classify_text(r.text)
         vec = vectorise(r.text)
         best: Incident | None = None
         best_score = -1.0

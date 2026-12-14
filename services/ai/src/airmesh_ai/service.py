@@ -6,10 +6,13 @@ import asyncio
 import contextlib
 import json
 import logging
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 from . import amp
-from .engine import Engine, parse_reading, parse_report
+from .classify import classify_text
+from .engine import Engine, Report, parse_reading, parse_report
+from .llm import LocalModel
 from .metrics import Metrics, label
 
 log = logging.getLogger("airmesh.ai")
@@ -26,6 +29,7 @@ def new_metrics() -> Metrics:
     m.counter("ai_alerts_published_total", "Alerts published to the broker.")
     m.counter("ai_publish_errors_total", "Alert publishes that failed.")
     m.counter("ai_classify_requests_total", "Requests to the HTTP classify endpoint.")
+    m.counter("ai_llm_requests_total", "Reports sent to the local model, by outcome.")
     return m
 
 
@@ -45,6 +49,9 @@ class Service:
         metrics: Metrics | None = None,
         flush_every: float = 2.0,
         clock=lambda: datetime.now(UTC),
+        model: LocalModel | None = None,
+        model_below: float = 0.6,
+        model_max_age: timedelta = timedelta(minutes=10),
     ) -> None:
         self.client = client
         self.engine = engine or Engine()
@@ -52,6 +59,9 @@ class Service:
         self.flush_every = flush_every
         self._clock = clock
         self._dirty: set[str] = set()
+        self.model = model
+        self.model_below = model_below
+        self.model_max_age = model_max_age
         m = self.metrics
         m.gauge("ai_incidents", "Incidents held in memory.", lambda: len(self.engine.incidents))
         m.gauge("ai_sensors", "Sensors with state in memory.", lambda: len(self.engine.sensors))
@@ -76,9 +86,25 @@ class Service:
             self.metrics.inc("ai_events_invalid_total", label("topic", TOPIC_REPORTS))
             return
         self.metrics.inc("ai_events_total", label("topic", TOPIC_REPORTS))
-        inc = self.engine.add_report(r)
+        inc = self.engine.add_report(r, await self._second_opinion(r))
         if inc is not None:
             self._dirty.add(inc.id)
+
+    async def _second_opinion(self, r: Report):
+        """Ask the local model about a fresh report the offline classifier is
+        unsure of. Returns None to keep the offline result."""
+        if self.model is None or self.engine.seen_report(r.id):
+            return None
+        if self._clock() - r.ts > self.model_max_age:
+            return None  # replayed history: not worth a model call
+        offline = classify_text(r.text)
+        if offline.category != "other" and offline.confidence >= self.model_below:
+            return None
+        got = await self.model.label(r.text)
+        self.metrics.inc("ai_llm_requests_total", label("outcome", "used" if got else "fallback"))
+        if got is None:
+            return None
+        return replace(offline, category=got.category, severity=got.severity)
 
     async def on_reading(self, msg: amp.Message) -> None:
         try:

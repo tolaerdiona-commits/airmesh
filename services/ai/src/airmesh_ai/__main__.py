@@ -7,6 +7,15 @@ Settings come from flags or environment variables (flags win):
     AIRMESH_SERVER_NAME   broker certificate name, default localhost
     AIRMESH_TOKEN_FILE    broker token for this service, default ./tokens/ai.token
     AIRMESH_AI_ADDR       HTTP listen address, default 127.0.0.1:8090
+
+Optional local language model, off unless AIRMESH_LLM_URL is set:
+
+    AIRMESH_LLM_URL       OpenAI-compatible base URL ending in /v1 on a loopback
+                          or private address, e.g. http://ollama:11434/v1
+    AIRMESH_LLM_MODEL     model name, e.g. llama3.2:3b
+    AIRMESH_LLM_TIMEOUT   seconds per call, default 5
+    AIRMESH_LLM_BELOW     ask the model only when the offline confidence is
+                          below this (or the category is other), default 0.6
 """
 
 from __future__ import annotations
@@ -23,6 +32,7 @@ import uvicorn
 
 from . import amp
 from .api import create_app
+from .llm import EndpointError, LocalModel
 from .service import Service
 
 
@@ -52,7 +62,25 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--token-file", default=env("AIRMESH_TOKEN_FILE", "./tokens/ai.token"))
     ap.add_argument("--addr", default=env("AIRMESH_AI_ADDR", "127.0.0.1:8090"))
     ap.add_argument("--log-level", default=env("AIRMESH_LOG_LEVEL", "info"))
+    ap.add_argument("--llm-url", default=env("AIRMESH_LLM_URL", ""))
+    ap.add_argument("--llm-model", default=env("AIRMESH_LLM_MODEL", ""))
+    ap.add_argument("--llm-timeout", type=float, default=float(env("AIRMESH_LLM_TIMEOUT", "5")))
+    ap.add_argument("--llm-below", type=float, default=float(env("AIRMESH_LLM_BELOW", "0.6")))
     return ap.parse_args(argv)
+
+
+def local_model(args: argparse.Namespace) -> LocalModel | None:
+    """The optional local model, or None when it is not configured."""
+    if not args.llm_url:
+        return None
+    if not 0 <= args.llm_below <= 1:
+        raise SystemExit("--llm-below must be between 0 and 1")
+    try:
+        model = LocalModel(args.llm_url, args.llm_model, timeout=args.llm_timeout)
+    except EndpointError as e:
+        raise SystemExit(f"local model: {e}") from e
+    logging.getLogger("airmesh.ai").info("local model on: %s at %s", model.model, model.host)
+    return model
 
 
 async def amain(args: argparse.Namespace) -> None:
@@ -61,7 +89,7 @@ async def amain(args: argparse.Namespace) -> None:
     token = _token_reader(Path(args.token_file))
     token()  # fail fast on a missing token
     client = amp.Client(host, port, amp.client_tls(args.ca), args.server_name, token, name="ai")
-    svc = Service(client)
+    svc = Service(client, model=local_model(args), model_below=args.llm_below)
     app = create_app(svc.metrics, ready=client.connected.is_set)
     server = uvicorn.Server(
         uvicorn.Config(

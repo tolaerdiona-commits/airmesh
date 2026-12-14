@@ -27,12 +27,6 @@ export const AQI_BAND: Record<AqiBand, { label: string; color: string }> = {
   hazardous: { label: "Hazardous", color: "#7e0023" },
 };
 
-export const DISTRICTS = [
-  ["West Docks", "Harbour Gate", "East Quay"],
-  ["Mill Quarter", "Old Town", "Market Hill"],
-  ["Northfield", "University", "Ridge Park"],
-] as const;
-
 export function timeAgo(iso: string, now: number): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   if (s < 60) return `${s}s ago`;

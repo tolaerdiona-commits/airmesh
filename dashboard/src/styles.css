@@ -38,19 +38,77 @@ main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); 
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
 .map-panel, aside { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; }
 aside { display: flex; flex-direction: column; gap: 0.75rem; max-height: calc(100vh - 8rem); overflow: auto; }
-.map { width: 100%; height: auto; display: block; border-radius: 6px; }
-.map-bg { fill: #cfe3f2; }
-.district { fill: #e9eef3; stroke: #b8c2cc; stroke-width: 1; }
-.district-name { font-size: 16px; fill: #5b6676; }
-.sensor { stroke: #00000055; stroke-width: 0.5; }
+/* The map: a base drawing, the pollution canvas and an overlay, stacked in
+   one stage that moves and zooms with a CSS transform. */
+.map-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 1rem; margin-bottom: 0.6rem; font-size: 0.9rem; }
+.map-frame {
+  position: relative; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 6px;
+  border: 1px solid var(--line); touch-action: none; cursor: crosshair; user-select: none;
+  background: #a9cbe3;
+}
+.map-frame.dragging { cursor: grabbing; }
+.map-stage { position: absolute; inset: 0; transform-origin: 0 0; }
+.map-stage > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.map-heat { image-rendering: auto; pointer-events: none; }
+.map-base .sea { fill: #a9cbe3; }
+.map-base .land { fill: #eef0ea; }
+.map-base .park { fill: #cfe5c4; }
+.map-base .river { fill: none; stroke: #8db9d9; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.map-base .road-casing { fill: none; stroke: #c9ccd1; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.map-base .road-casing.major { stroke-width: 8; }
+.map-base .road { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.map-base .road.major { stroke: #fbe7b5; stroke-width: 5.5; }
+.district-name {
+  fill: #2c3440; fill-opacity: 0.55; font-weight: 700; text-anchor: middle; letter-spacing: 0.08em;
+  text-transform: uppercase; pointer-events: none;
+}
+.landmark circle { fill: #1c2430; }
+.landmark text { fill: #1c2430; paint-order: stroke; stroke: #ffffffcc; stroke-width: 3px; pointer-events: none; }
+.sensor { stroke: #00000066; stroke-width: 0.5; }
+.place-pin path { fill: var(--accent); stroke: #fff; stroke-width: 1.5; }
+.place-pin .pin-dot { fill: #fff; }
+.map-controls { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; gap: 0.25rem; }
+.map-controls button {
+  width: 2rem; height: 2rem; border-radius: 4px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--text); font-size: 1.1rem; line-height: 1; cursor: pointer;
+}
+.map-hint { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.8rem; }
+.place-search { position: relative; display: flex; flex-direction: column; gap: 0.2rem; flex: 1 1 16rem; max-width: 22rem; }
+.place-search label { font-weight: 600; }
+.place-search input {
+  font: inherit; padding: 0.4rem 0.55rem; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--text);
+}
+.place-results {
+  position: absolute; top: 100%; left: 0; right: 0; z-index: 5; margin: 0.2rem 0 0; padding: 0.25rem 0;
+  list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 6px 20px #0002; max-height: 18rem; overflow: auto;
+}
+.place-results li { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0.6rem; cursor: pointer; }
+.place-results li.active { background: color-mix(in srgb, var(--accent) 15%, transparent); }
+.place-results li.empty { cursor: default; }
+.place-kind { color: var(--muted); font-size: 0.8rem; }
+.place-card { border: 1px solid var(--line); border-radius: 6px; padding: 0.6rem 0.75rem; }
+.place-head { display: flex; justify-content: space-between; align-items: start; gap: 0.5rem; }
+.place-card h2 { font-size: 1.05rem; margin: 0; }
+.place-card h3 { font-size: 0.85rem; margin: 0.5rem 0 0.2rem; }
+.place-card p { margin: 0.25rem 0; }
+.place-card ul { margin: 0; padding-left: 1rem; }
+.place-note, .place-source { color: var(--muted); font-size: 0.8rem; }
+.place-aqi { display: flex; align-items: center; gap: 0.4rem; font-size: 1rem; }
+.place-detail { font-size: 0.9rem; }
+.swatch.big { width: 1.1rem; height: 1.1rem; margin: 0; }
+.close, .link { background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; padding: 0; }
+.close { font-size: 1.3rem; line-height: 1; color: var(--muted); }
+.link { text-align: left; text-decoration: underline; }
 .alert-marker { cursor: pointer; }
-.alert-marker circle { fill-opacity: 0.25; stroke-width: 3; }
+.alert-marker circle { fill-opacity: 0.25; stroke-width: calc(3px * var(--s, 1)); }
 .alert-marker.sev-low circle { fill: #64748b; stroke: #64748b; }
 .alert-marker.sev-moderate circle { fill: #ca8a04; stroke: #ca8a04; }
 .alert-marker.sev-high circle { fill: #ea580c; stroke: #ea580c; }
 .alert-marker.sev-severe circle { fill: #b91c1c; stroke: #b91c1c; }
-.alert-marker.selected circle { stroke: var(--accent); stroke-width: 5; }
-.alert-marker:focus-visible circle { stroke: var(--accent); stroke-width: 5; }
+.alert-marker.selected circle { stroke: var(--accent); stroke-width: calc(5px * var(--s, 1)); }
+.alert-marker:focus-visible circle { stroke: var(--accent); stroke-width: calc(5px * var(--s, 1)); }
 .legend { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.85rem; color: var(--muted); }
 .swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; margin-right: 0.3rem; vertical-align: -1px; border: 1px solid #0003; }
 .filters { border: 1px solid var(--line); border-radius: 6px; margin: 0; }

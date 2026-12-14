@@ -30,3 +30,5 @@ ai/.venv/
 .vscode/
 .DS_Store
 *.tsbuildinfo
+# demo recordings
+/demo-out/

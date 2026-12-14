@@ -9,6 +9,25 @@ React dashboard shows sensors and alerts live on a map.
 All data is synthetic: sensor ids, readings, report text and coordinates are
 generated inside a fictional city. No personal data is used anywhere.
 
+![The AirMesh dashboard: sensors coloured by air quality, alerts on the map and in the feed](docs/img/03-sensor-spike.png)
+
+## Demo
+
+`./scripts/record-demo.sh` starts the stack, posts a few synthetic resident
+reports, waits for real sensor spikes and records an 80-second narrated
+walkthrough in Chromium. The video (WebM, plus MP4 and GIF if `ffmpeg` is
+installed) and four screenshots go to `demo-out/`, which is not committed.
+
+| | |
+|---|---|
+| ![Live map of 150 sensors](docs/img/01-live-map.png) | ![Two smoke reports merged into one alert](docs/img/02-merged-report.png) |
+| Live map of 150 simulated sensors | Two smoke reports in different words merged into one alert |
+| ![A spike across several sensors as one alert](docs/img/03-sensor-spike.png) | ![A recovered alert marked cleared](docs/img/04-cleared.png) |
+| A spike across several sensors becomes one alert | Recovered alerts are cleared and hidden unless asked |
+
+For a quicker look without a video, `./scripts/demo.sh` posts the same kind
+of reports and prints the alerts in the terminal.
+
 ## Architecture
 
 ```mermaid

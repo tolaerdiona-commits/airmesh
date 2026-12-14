@@ -297,3 +297,17 @@ One entry per real choice: what, why, alternatives.
 - It is tested against a fake local server. Accuracy with a real model has
   not been measured, so the README makes no claim about it.
 
+## D19. Demo recording
+
+- `scripts/record-demo.sh` drives the dashboard with Playwright in the same
+  pinned image as the browser tests and records a video. Captions are added
+  to the page through the DOM, which the CSP allows, so the dashboard itself
+  has no demo code.
+- The recording only posts synthetic reports with made-up places and waits
+  for the load generator's spikes; nothing leaves localhost.
+- For the recording the stack runs with spikes every 20 seconds and
+  `AIRMESH_CLEAR_AFTER=30`, so the video is about 80 seconds rather than
+  four minutes. The default stays at 120 seconds.
+- Videos are not committed (large binaries). Four screenshots, about 0.5 MB
+  together, are kept in `docs/img` for the README.
+

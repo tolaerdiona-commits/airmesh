@@ -143,7 +143,7 @@ Concentrations in µg/m³, 0 to 10,000. Ids match `^[a-z0-9][a-z0-9-]{0,47}$`.
 - `source`: sensor, report, mixed.
 - `status`: active or cleared. Optional; a missing status means active. The AI
   service sends a cleared update for a sensor-only alert once every sensor in
-  it has read below the unhealthy level for two minutes. The dashboard hides
+  it has read below the unhealthy level for two minutes (`AIRMESH_CLEAR_AFTER`). The dashboard hides
   cleared alerts unless "Show cleared alerts" is ticked.
 - `aqi` 0 to 500; `title` 1 to 120 characters; `summary` up to 600; up to 20
   sensor ids.

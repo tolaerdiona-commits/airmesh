@@ -180,3 +180,14 @@
 - Offline evaluation unchanged: category accuracy 0.996, macro F1 0.856,
   severity accuracy 0.966, dedup F1 0.931.
 
+## After milestone 11: licence and demo
+
+- MIT licence added at the owner's request (LICENSE, README, package
+  metadata).
+- Demo: `scripts/record-demo.sh` records a narrated walkthrough (D19). Run
+  on 2026-12-14: 80 seconds, test passed in Chromium with no console errors.
+- Sensor alert summaries now say how many sensors are above unhealthy
+  levels, and cleared alerts name their last unhealthy reading.
+- `AIRMESH_CLEAR_AFTER` sets how long a recovered sensor alert waits before
+  it is cleared (default 120 seconds).
+

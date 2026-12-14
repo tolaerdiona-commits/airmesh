@@ -191,3 +191,14 @@
 - `AIRMESH_CLEAR_AFTER` sets how long a recovered sensor alert waits before
   it is cleared (default 120 seconds).
 
+## After milestone 11: pollution map and place search
+
+- The dashboard is now a map of the fictional city with a pollution layer
+  estimated between sensors, zoom and pan, a place search and click-anywhere
+  estimates (D20).
+- Tests: 69 dashboard unit tests (estimate, colours, search, sea, place card)
+  and a browser test that the layer is drawn, a search shows the air at a
+  place and a click on the map shows the air at that point, in Chromium and
+  Firefox. Run on 2026-12-14: 19 stack checks and 12 browser tests passed.
+- Demo re-recorded on 2026-12-14 with the map segment: 79 seconds, passed in
+  Chromium with no console errors. Screenshots in `docs/img` replaced.

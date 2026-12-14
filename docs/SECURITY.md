@@ -66,7 +66,10 @@ the system is safe to run on the open internet.
 - **Dashboard:** every message from the gateway is validated again in the
   browser. Report text is only rendered as React text; ESLint forbids
   `dangerouslySetInnerHTML`, `innerHTML` and `outerHTML`, and a test checks
-  that HTML in a report stays text.
+  that HTML in a report stays text. The place search runs in the browser
+  over the city's fixed list of places; the query is capped at 60
+  characters, never sent anywhere and only rendered as text. The map uses no
+  tiles or outside services, so the CSP still allows no other host.
 
 ## Report text is untrusted
 

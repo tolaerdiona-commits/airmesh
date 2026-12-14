@@ -308,6 +308,27 @@ One entry per real choice: what, why, alternatives.
 - For the recording the stack runs with spikes every 20 seconds and
   `AIRMESH_CLEAR_AFTER=30`, so the video is about 80 seconds rather than
   four minutes. The default stays at 120 seconds.
-- Videos are not committed (large binaries). Four screenshots, about 0.5 MB
+- Videos are not committed (large binaries). The screenshots, about 1.5 MB
   together, are kept in `docs/img` for the README.
 
+## D20. An offline map with an estimated pollution layer
+
+- The dashboard draws the fictional city itself (coast, river, parks, roads
+  and named places in `dashboard/src/city.ts`) instead of using map tiles or
+  a geocoding service. The project rules allow only made-up places and no
+  connections outside localhost, and the dashboard CSP allows no other
+  hosts, so a tile server or a place search service would break both.
+- The pollution layer is an inverse distance weighted average (power 2) of
+  the sensors within 1.5 km of each point, drawn on a 96 by 64 canvas that
+  the browser smooths as it stretches it over the map. Points with no
+  sensor within 1.5 km are left blank and get "no estimate" rather than an
+  invented value. The sea is never shaded. It is redrawn at most once a
+  second as readings arrive. This is an indication between sensors, not a
+  dispersion model.
+- Search runs in the browser over the city's districts, landmarks and
+  streets. It folds case and accents and ranks names that start with the
+  query first. Clicking anywhere on the map gives the same estimate for
+  that point.
+- Zoom and pan use a CSS transform on the stacked layers, so labels and
+  markers are scaled back down by the zoom to stay readable.
+- No new dependency: plain SVG, canvas and React.

@@ -4,26 +4,30 @@ A real-time air quality network built from scratch. Simulated street sensors
 stream particle readings and residents report smoke, dust and smells. Both
 travel over a custom binary protocol to a message broker written in Go, an
 offline AI service turns them into de-duplicated pollution alerts, and a
-React dashboard shows sensors and alerts live on a map.
+React dashboard shows them live on a map of the city, with a pollution layer
+estimated between sensors and a search that shows the air at any place.
 
 All data is synthetic: sensor ids, readings, report text and coordinates are
-generated inside a fictional city. No personal data is used anywhere.
+generated inside a fictional city, and the map, its streets and its places
+are made up too. No personal data is used anywhere.
 
-![The AirMesh dashboard: sensors coloured by air quality, alerts on the map and in the feed](docs/img/03-sensor-spike.png)
+![The AirMesh dashboard: a map of the city shaded by estimated air quality, sensors, alerts and the alert feed](docs/img/04-sensor-spike.png)
 
 ## Demo
 
 `./scripts/record-demo.sh` starts the stack, posts a few synthetic resident
 reports, waits for real sensor spikes and records an 80-second narrated
 walkthrough in Chromium. The video (WebM, plus MP4 and GIF if `ffmpeg` is
-installed) and four screenshots go to `demo-out/`, which is not committed.
+installed) and five screenshots go to `demo-out/`, which is not committed.
 
 | | |
 |---|---|
-| ![Live map of 150 sensors](docs/img/01-live-map.png) | ![Two smoke reports merged into one alert](docs/img/02-merged-report.png) |
-| Live map of 150 simulated sensors | Two smoke reports in different words merged into one alert |
-| ![A spike across several sensors as one alert](docs/img/03-sensor-spike.png) | ![A recovered alert marked cleared](docs/img/04-cleared.png) |
-| A spike across several sensors becomes one alert | Recovered alerts are cleared and hidden unless asked |
+| ![Live map of 150 sensors with the pollution layer](docs/img/01-live-map.png) | ![Two smoke reports merged into one alert](docs/img/02-merged-report.png) |
+| Live map of 150 simulated sensors, shaded by estimated air quality | Two smoke reports in different words merged into one alert |
+| ![Searching for the Old Mill shows the air there](docs/img/03-place-search.png) | ![A spike across several sensors as one alert](docs/img/04-sensor-spike.png) |
+| Search a place to see its estimated AQI, nearest sensor and nearby alerts | A spike across several sensors becomes one alert |
+| ![A recovered alert marked cleared](docs/img/05-cleared.png) | |
+| Recovered alerts are cleared and hidden unless asked | |
 
 For a quicker look without a video, `./scripts/demo.sh` posts the same kind
 of reports and prints the alerts in the terminal.
@@ -59,7 +63,7 @@ flowchart LR
 | `cmd/broker` | Go | Topic-based pub/sub over TLS 1.3, token auth, append-only disk log per topic, durable subscriptions with replay, acks, backpressure, rate limits, Prometheus metrics |
 | `cmd/gateway` | Go | Anonymous resident sessions, report intake, sensor and alert REST endpoints, WebSocket live stream, CORS allowlist and origin check |
 | `services/ai` | Python | Classifies report text (traffic, industrial, smoke, dust, odour, pollen, other) and severity offline, detects sensor spikes from EPA AQI, merges nearby reports and the sensors in one spike into one incident, marks sensor-only alerts cleared once readings recover, publishes alerts |
-| `dashboard` | TypeScript, React | SVG map of the city with sensors coloured by AQI band, alert feed, filters (cleared alerts hidden by default), connection status |
+| `dashboard` | TypeScript, React | Map of the fictional city (coast, river, parks, roads, places) with zoom and pan, a pollution layer estimated between sensors, place search and click-anywhere air estimates, alert feed, filters (cleared alerts hidden by default), connection status |
 | `pkg/client` | Go | AMP client library with reconnect, resend of unacknowledged publishes and subscription resume |
 | `cmd/loadgen` | Go | Simulated sensors and load generator; reports throughput and latency |
 | `cmd/certgen`, `cmd/tokengen` | Go | Dev certificates and short-lived role tokens, created at startup |
@@ -228,8 +232,9 @@ Not built yet:
   fsync per message.
 - Broker certificate reload without a restart, and token revocation.
 - HTTPS for the gateway in the compose stack.
-- Browser tests of the dashboard (it has only been tested with jsdom and a
-  Node client against the real gateway).
+- A real-world map and real air quality data. Both would need changes to
+  the project rules, which allow only made-up places and no hosts outside
+  localhost (see D20).
 - More than one broker node.
 
 ## Project docs

@@ -165,12 +165,14 @@
   It also showed that one spike can raise more than one sensor alert; that
   is listed on the roadmap.
 
-## Milestone 11: browser tests, one alert per spike (v0.11.0)
+## Milestone 11: browser tests, one alert per spike, optional model (v0.11.0)
 
 - Done: Playwright tests of the dashboard in Chromium and Firefox, run in CI
   after the end-to-end check (D16); sensor alerts from one spike merged into
   one incident and recovered ones cleared (D17); the end-to-end check now
-  matches the `mixed` source by its real name.
+  matches the `mixed` source by its real name; an optional local language
+  model for unclear reports, off by default (D18), tested against a fake
+  server.
 - Live run of the compose stack for about seven minutes with a spike every
   40 seconds: six sensor alerts, each covering 3 to 6 sensors, one per spike
   that crossed the threshold; the three oldest had been cleared. Before this

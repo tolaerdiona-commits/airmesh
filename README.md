@@ -102,12 +102,29 @@ delete the broker's log and the generated certificates and tokens).
 Only the gateway (8080) and the dashboard (3000) are published, and only on
 `127.0.0.1`. The gateway API is described in [docs/API.md](docs/API.md).
 
+### Optional local language model
+
+Off by default. To get a second opinion on reports the offline classifier is
+unsure about, run an OpenAI-compatible model server on your machine or the
+compose network (for example Ollama) and set in `.env`:
+
+```sh
+AIRMESH_LLM_URL=http://ollama:11434/v1
+AIRMESH_LLM_MODEL=llama3.2:3b
+```
+
+The URL must resolve to a loopback or private address, and no API key is
+used. The model only picks a category and severity from the fixed lists; any
+other reply, error or timeout keeps the offline result. It has been tested
+against a fake server only, so its accuracy on real reports is not measured.
+
 ## Test it
 
 ```sh
 make ci          # Go lint, race tests, fuzz smoke run, vulnerability and secret scans,
                  # Python lint, tests and audit, dashboard lint, tests and audit
-make e2e         # builds the images, starts the stack, runs 19 end-to-end checks, tears it down
+make e2e         # builds the images, starts the stack, runs 19 end-to-end checks and the
+                 # browser tests in Chromium and Firefox, tears it down
 ```
 
 What the tests cover:
@@ -118,11 +135,15 @@ What the tests cover:
   restart of a real broker process; client reconnect and resend; gateway
   validation, sessions, CORS, origin check and stream; load generator target
   guard.
-- **Python (96 tests):** AMP client against the Go broker, classifier,
-  incident engine, HTTP API limits, and an integration test that runs the
-  real broker and gateway.
-- **Dashboard (44 tests):** message validation, state, reconnect timing,
-  and the UI, including report text containing HTML staying text.
+- **Python (127 tests):** AMP client against the Go broker, classifier,
+  incident engine (including one alert per spike and clearing), HTTP API
+  limits, the optional local model against a fake server, and an
+  integration test that runs the real broker and gateway.
+- **Dashboard (47 unit tests, 5 browser tests in two browsers):** message
+  validation, state, reconnect timing, filters and the UI, including report
+  text containing HTML staying text; in real Chromium and Firefox, live
+  sensors, a posted report reaching the feed and map, and the CSP blocking
+  other hosts.
 - **End to end:** ports and users of every container, sensors reaching the
   gateway, a report and a sensor spike each becoming an alert, refused bad
   input, WebSocket origin check, CORS, dashboard headers, recovery after a
@@ -167,9 +188,10 @@ Summary; details in [docs/SECURITY.md](docs/SECURITY.md).
 - Strict JSON validation and size limits at the gateway, rate limits per IP
   and per session, exact CORS allowlist, WebSocket origin check, security
   headers and a strict CSP on the dashboard.
-- Report text is treated as untrusted data. It is classified offline and
-  cannot change what the AI service does; the dashboard renders it only as
-  text.
+- Report text is treated as untrusted data. It is classified offline (and,
+  only if you turn it on, by a local model that can do nothing but choose a
+  label) and cannot change what the AI service does; the dashboard renders it
+  only as text.
 - Containers run as non-root with read-only filesystems and no Linux
   capabilities; base images pinned by digest; only two ports published, on
   loopback.
@@ -180,8 +202,8 @@ Summary; details in [docs/SECURITY.md](docs/SECURITY.md).
 
 Not built yet:
 
-- An optional language model for report classification, off by default and
-  never needing a paid key. The offline classifier is the only one today.
+- An accuracy measurement of the optional local model against the
+  evaluation set, using a real model.
 - A learned text model trained on a larger and more varied report set.
 - Group commit in the broker, so fsync-per-append mode is not limited by one
   fsync per message.

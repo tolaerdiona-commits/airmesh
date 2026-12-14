@@ -71,10 +71,24 @@ the system is safe to run on the open internet.
 ## Report text is untrusted
 
 Report text is classified by an offline keyword and similarity model in the
-AI service. No language model is called. The text is only ever data: it
-cannot change prompts, settings, topics or what the service publishes,
-beyond being classified like any other report. Tests include reports written
-as instructions.
+AI service. The text is only ever data: it cannot change prompts, settings,
+topics or what the service publishes, beyond being classified like any other
+report. Tests include reports written as instructions.
+
+A local language model can be turned on (`AIRMESH_LLM_URL`); it is off by
+default. When on:
+
+- The endpoint must resolve to a loopback or private address, checked at
+  start and before every call; plain HTTP connects to the address that
+  passed the check. URLs with credentials, a query or a fragment are refused.
+  No API key is sent.
+- The system prompt is fixed. The report goes in the user message as a JSON
+  string, capped at 2,000 characters. No tools or functions are offered.
+- The reply is read up to 64 KB and accepted only if it is a JSON object whose
+  `category` and `severity` are exact members of the fixed lists. Anything
+  else, an error or a timeout keeps the offline result.
+- Only fresh reports the offline classifier is unsure of are sent, two calls
+  at a time at most, so a flood of reports cannot queue unbounded calls.
 
 ## Browser protections
 
@@ -130,8 +144,11 @@ as instructions.
   share one IP.
 - `govulncheck` needs network access that this project's build environment
   did not have, so it has only run in CI.
-- The dashboard has not been tested in a real browser yet, only with jsdom
-  and Node against the real gateway.
+- The dashboard is tested in Chromium and Firefox only, not in Safari.
+- With an `https://` model URL the address check and the connection each
+  resolve the name, so a DNS server that changes its answer in between could
+  point the call elsewhere. `http://` on the compose network connects to the
+  checked address.
 
 ## Reporting a problem
 

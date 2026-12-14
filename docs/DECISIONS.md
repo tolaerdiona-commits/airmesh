@@ -260,8 +260,8 @@ One entry per real choice: what, why, alternatives.
   unhealthy level used to start its own incident when it was more than the
   report merge radius (500 m) from the first, so one spike raised two or
   three alerts. Sensor readings now join an open incident that already has
-  sensors within
-  2 km, and the incident's position moves to the mean of its sensors.
+  sensors within 2 km, and the incident's position moves to the mean of its
+  sensors.
   Reports keep the 500 m radius, so two unrelated reports a kilometre apart
   stay separate.
 - A sensor-only incident is cleared once no update has arrived for two
@@ -274,4 +274,26 @@ One entry per real choice: what, why, alternatives.
   older publishers still work. The gateway and dashboard refuse any other
   value. The dashboard hides cleared alerts unless "Show cleared alerts" is
   ticked.
+
+## D18. Optional local language model
+
+- Off by default. It is turned on only by `AIRMESH_LLM_URL` and
+  `AIRMESH_LLM_MODEL`, and talks to any OpenAI-compatible chat endpoint
+  (`/v1/chat/completions`), which Ollama, llama.cpp's server and vLLM all
+  offer. No API key is used, so it never needs a paid account.
+- Only the Python standard library (`http.client`) is used for the call, so
+  no dependency is added.
+- The model is asked only about reports the offline classifier is unsure of
+  (confidence below 0.6, or category `other`) and only for reports less than
+  ten minutes old, so replaying the report log after a restart does not call
+  it thousands of times.
+- The model can only choose a label from the fixed lists. Its reply is
+  parsed strictly and anything else falls back to the offline result, so a
+  report written as instructions can at worst change its own label. See
+  docs/SECURITY.md.
+- The endpoint must be on a loopback or private address, because the point
+  is a local model and because report text should not leave the machine or
+  network by accident.
+- It is tested against a fake local server. Accuracy with a real model has
+  not been measured, so the README makes no claim about it.
 

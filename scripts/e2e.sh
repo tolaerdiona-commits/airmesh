@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds and starts the whole stack, runs scripts/e2e.py against it, and
 # tears it down again (volumes included). Set KEEP=1 to leave it running.
-# Pass --no-build to use images that are already built.
+# Pass --no-build to use images that are already built. The browser tests
+# need dashboard/node_modules; set SKIP_BROWSER=1 to leave them out.
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -33,3 +34,6 @@ build=--build
 if [ "${1:-}" = "--no-build" ]; then build=--no-build; fi
 docker compose up -d $build --wait --wait-timeout 180
 python3 -I scripts/e2e.py
+if [ "${SKIP_BROWSER:-0}" != "1" ]; then
+  ./scripts/browser-test.sh
+fi

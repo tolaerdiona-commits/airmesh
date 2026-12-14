@@ -50,7 +50,7 @@ test("filters hide and show alerts", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("status")).toHaveText("Live");
   await expect(page.locator("ol.feed li").first()).toBeVisible();
-  const severity = page.getByRole("combobox");
+  const severity = page.getByLabel(/Minimum severity/);
   const options = await severity.locator("option").allTextContents();
   // The strictest level hides everything below it.
   await severity.selectOption({ index: options.length - 1 });
@@ -85,4 +85,57 @@ test("the CSP blocks requests to any other host", async ({ page }) => {
     return { fetched, directive: await violation };
   });
   expect(result).toEqual({ fetched: false, directive: "connect-src" });
+});
+
+test("the map shows a pollution layer, finds places and probes points", async ({ page }) => {
+  const problems = watchPage(page);
+  await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Live");
+  await expect(page.locator("svg.map circle.sensor").first()).toBeVisible();
+
+  // The pollution layer is drawn: some canvas pixels are coloured.
+  await expect
+    .poll(
+      () =>
+        page.locator("canvas.map-heat").evaluate((c: HTMLCanvasElement) => {
+          const ctx = c.getContext("2d");
+          if (!ctx) return 0;
+          const { data } = ctx.getImageData(0, 0, c.width, c.height);
+          let painted = 0;
+          for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 0) painted++;
+          return painted;
+        }),
+      { timeout: 10000 },
+    )
+    .toBeGreaterThan(1000);
+
+  // Search a place and see the air there.
+  const search = page.getByRole("combobox", { name: "Search a place" });
+  await search.fill("church");
+  await page.getByRole("option", { name: /Church Square/ }).click();
+  const card = page.getByRole("region", { name: "Air at Church Square" });
+  await expect(card).toBeVisible();
+  await expect(card.getByTestId("place-aqi")).toHaveText(/^\d+$/);
+  await expect(card).toContainText("simulated sensors");
+  await expect(page.locator(".place-pin")).toHaveCount(1);
+
+  // Click a point on the map.
+  await page.getByRole("button", { name: "Show the whole city" }).click();
+  const map = page.locator("svg.map");
+  const box = await map.boundingBox();
+  if (!box) throw new Error("map not laid out");
+  // Pick a spot that is not on an alert marker (clicking one selects it).
+  const spots = [0.3, 0.45, 0.6, 0.75].flatMap((fx) => [0.35, 0.55].map((fy) => [fx, fy] as const));
+  const spot = await page.evaluate(
+    ([b, candidates]) =>
+      candidates.find(([fx, fy]) => {
+        const el = document.elementFromPoint(b.x + b.width * fx, b.y + b.height * fy);
+        return el !== null && !el.closest(".alert-marker, .map-controls");
+      }),
+    [box, spots] as const,
+  );
+  if (!spot) throw new Error("no free spot on the map");
+  await page.mouse.click(box.x + box.width * spot[0], box.y + box.height * spot[1]);
+  await expect(page.getByRole("region", { name: "Air at Point on the map" })).toBeVisible();
+  expect(problems).toEqual([]);
 });

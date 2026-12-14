@@ -7,6 +7,8 @@ Settings come from flags or environment variables (flags win):
     AIRMESH_SERVER_NAME   broker certificate name, default localhost
     AIRMESH_TOKEN_FILE    broker token for this service, default ./tokens/ai.token
     AIRMESH_AI_ADDR       HTTP listen address, default 127.0.0.1:8090
+    AIRMESH_CLEAR_AFTER   seconds without a spike before a recovered sensor
+                          alert is cleared, default 120
 
 Optional local language model, off unless AIRMESH_LLM_URL is set:
 
@@ -26,12 +28,14 @@ import logging
 import os
 import signal
 import sys
+from datetime import timedelta
 from pathlib import Path
 
 import uvicorn
 
 from . import amp
 from .api import create_app
+from .engine import Engine, Tuning
 from .llm import EndpointError, LocalModel
 from .service import Service
 
@@ -62,6 +66,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--token-file", default=env("AIRMESH_TOKEN_FILE", "./tokens/ai.token"))
     ap.add_argument("--addr", default=env("AIRMESH_AI_ADDR", "127.0.0.1:8090"))
     ap.add_argument("--log-level", default=env("AIRMESH_LOG_LEVEL", "info"))
+    ap.add_argument("--clear-after", type=float, default=float(env("AIRMESH_CLEAR_AFTER", "120")))
     ap.add_argument("--llm-url", default=env("AIRMESH_LLM_URL", ""))
     ap.add_argument("--llm-model", default=env("AIRMESH_LLM_MODEL", ""))
     ap.add_argument("--llm-timeout", type=float, default=float(env("AIRMESH_LLM_TIMEOUT", "5")))
@@ -89,7 +94,10 @@ async def amain(args: argparse.Namespace) -> None:
     token = _token_reader(Path(args.token_file))
     token()  # fail fast on a missing token
     client = amp.Client(host, port, amp.client_tls(args.ca), args.server_name, token, name="ai")
-    svc = Service(client, model=local_model(args), model_below=args.llm_below)
+    if not 10 <= args.clear_after <= 86400:
+        raise SystemExit("--clear-after must be between 10 and 86400 seconds")
+    engine = Engine(Tuning(clear_after=timedelta(seconds=args.clear_after)))
+    svc = Service(client, engine, model=local_model(args), model_below=args.llm_below)
     app = create_app(svc.metrics, ready=client.connected.is_set)
     server = uvicorn.Server(
         uvicorn.Config(

@@ -39,8 +39,8 @@ flowchart LR
 |---|---|---|
 | `cmd/broker` | Go | Topic-based pub/sub over TLS 1.3, token auth, append-only disk log per topic, durable subscriptions with replay, acks, backpressure, rate limits, Prometheus metrics |
 | `cmd/gateway` | Go | Anonymous resident sessions, report intake, sensor and alert REST endpoints, WebSocket live stream, CORS allowlist and origin check |
-| `services/ai` | Python | Classifies report text (traffic, industrial, smoke, dust, odour, pollen, other) and severity offline, detects sensor spikes from EPA AQI, merges nearby reports and readings into one incident, publishes alerts |
-| `dashboard` | TypeScript, React | SVG map of the city with sensors coloured by AQI band, alert feed, filters, connection status |
+| `services/ai` | Python | Classifies report text (traffic, industrial, smoke, dust, odour, pollen, other) and severity offline, detects sensor spikes from EPA AQI, merges nearby reports and the sensors in one spike into one incident, marks sensor-only alerts cleared once readings recover, publishes alerts |
+| `dashboard` | TypeScript, React | SVG map of the city with sensors coloured by AQI band, alert feed, filters (cleared alerts hidden by default), connection status |
 | `pkg/client` | Go | AMP client library with reconnect, resend of unacknowledged publishes and subscription resume |
 | `cmd/loadgen` | Go | Simulated sensors and load generator; reports throughput and latency |
 | `cmd/certgen`, `cmd/tokengen` | Go | Dev certificates and short-lived role tokens, created at startup |
@@ -185,8 +185,6 @@ Not built yet:
 - A learned text model trained on a larger and more varied report set.
 - Group commit in the broker, so fsync-per-append mode is not limited by one
   fsync per message.
-- Merging sensor alerts from neighbouring sensors that cross the threshold
-  in the same spike. Today one spike can raise two or three sensor alerts.
 - Broker certificate reload without a restart, and token revocation.
 - HTTPS for the gateway in the compose stack.
 - Browser tests of the dashboard (it has only been tested with jsdom and a

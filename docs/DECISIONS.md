@@ -253,3 +253,25 @@ One entry per real choice: what, why, alternatives.
 - The tests honour the gateway's rate limits (they wait for `Retry-After`)
   rather than raising them for testing, so a full run takes about three
   minutes.
+
+## D17. One alert per sensor spike, and cleared alerts
+
+- A pollution spike moves over several sensors. Each sensor crossing the
+  unhealthy level used to start its own incident when it was more than the
+  report merge radius (500 m) from the first, so one spike raised two or
+  three alerts. Sensor readings now join an open incident that already has
+  sensors within
+  2 km, and the incident's position moves to the mean of its sensors.
+  Reports keep the 500 m radius, so two unrelated reports a kilometre apart
+  stay separate.
+- A sensor-only incident is cleared once no update has arrived for two
+  minutes and every sensor in it has a fresh reading below the unhealthy
+  level. The AI service publishes the alert again with `status: "cleared"`.
+  An incident with resident reports is never cleared automatically, because
+  sensors recovering does not mean the reported problem went away. A sensor
+  that has gone silent keeps the incident open.
+- `status` is optional on the wire and a missing one means `active`, so
+  older publishers still work. The gateway and dashboard refuse any other
+  value. The dashboard hides cleared alerts unless "Show cleared alerts" is
+  ticked.
+

@@ -133,7 +133,7 @@ Concentrations in µg/m³, 0 to 10,000. Ids match `^[a-z0-9][a-z0-9-]{0,47}$`.
 
 ```json
 {"id": "a-...", "created": "...", "updated": "...", "lat": 0.05, "lon": 0.05,
- "category": "smoke", "severity": "high", "source": "mixed", "aqi": 160,
+ "category": "smoke", "severity": "high", "source": "mixed", "status": "active", "aqi": 160,
  "title": "Smoke near the north road", "summary": "...",
  "reports": 3, "sensors": ["s-0001"]}
 ```
@@ -141,6 +141,10 @@ Concentrations in µg/m³, 0 to 10,000. Ids match `^[a-z0-9][a-z0-9-]{0,47}$`.
 - `category`: traffic, industrial, smoke, dust, odor, pollen, other.
 - `severity`: low, moderate, high, severe.
 - `source`: sensor, report, mixed.
+- `status`: active or cleared. Optional; a missing status means active. The AI
+  service sends a cleared update for a sensor-only alert once every sensor in
+  it has read below the unhealthy level for two minutes. The dashboard hides
+  cleared alerts unless "Show cleared alerts" is ticked.
 - `aqi` 0 to 500; `title` 1 to 120 characters; `summary` up to 600; up to 20
   sensor ids.
 - An alert with an `id` the gateway already has replaces it only if `updated`

@@ -164,3 +164,17 @@
   reports near the mill merged into one, plus sensor alerts from a spike.
   It also showed that one spike can raise more than one sensor alert; that
   is listed on the roadmap.
+
+## Milestone 11: browser tests, one alert per spike (v0.11.0)
+
+- Done: Playwright tests of the dashboard in Chromium and Firefox, run in CI
+  after the end-to-end check (D16); sensor alerts from one spike merged into
+  one incident and recovered ones cleared (D17); the end-to-end check now
+  matches the `mixed` source by its real name.
+- Live run of the compose stack for about seven minutes with a spike every
+  40 seconds: six sensor alerts, each covering 3 to 6 sensors, one per spike
+  that crossed the threshold; the three oldest had been cleared. Before this
+  change one spike raised two or three alerts.
+- Offline evaluation unchanged: category accuracy 0.996, macro F1 0.856,
+  severity accuracy 0.966, dedup F1 0.931.
+

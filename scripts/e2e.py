@@ -178,7 +178,7 @@ def main() -> int:
     check("report accepted", status == 202, f"status {status}")
     rep = wait_for(
         "report becomes an alert",
-        lambda: [a for a in alerts() if a["source"] in ("report", "both")],
+        lambda: [a for a in alerts() if a["source"] in ("report", "mixed")],
         60,
     )
     if rep:
@@ -187,7 +187,7 @@ def main() -> int:
     # 5. A sensor spike becomes an alert.
     spike = wait_for(
         "sensor spike becomes an alert",
-        lambda: [a for a in alerts() if a["source"] in ("sensor", "both")],
+        lambda: [a for a in alerts() if a["source"] in ("sensor", "mixed")],
         120,
     )
     if spike:
@@ -236,7 +236,7 @@ def main() -> int:
     check("dashboard refuses POST", status == 405, f"status {status}")
 
     # 10. Broker restart: durable reports survive, and the stack recovers.
-    before = {a["id"] for a in alerts() if a["source"] in ("report", "both")}
+    before = {a["id"] for a in alerts() if a["source"] in ("report", "mixed")}
     compose("restart", "broker")
     compose("up", "-d", "--no-build", "--wait", "broker")
     status = wait_for(
@@ -253,7 +253,7 @@ def main() -> int:
     after = wait_for(
         "new alert after broker restart",
         lambda: [
-            a for a in alerts() if a["source"] in ("report", "both") and a["id"] not in before
+            a for a in alerts() if a["source"] in ("report", "mixed") and a["id"] not in before
         ],
         60,
     )

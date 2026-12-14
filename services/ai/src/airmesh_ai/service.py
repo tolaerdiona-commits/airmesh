@@ -103,6 +103,8 @@ class Service:
         are not published again.
         """
         now = self._clock()
+        for inc in self.engine.sweep(now):
+            self._dirty.add(inc.id)
         out = []
         for iid in sorted(self._dirty):
             inc = self.engine.incidents.get(iid)

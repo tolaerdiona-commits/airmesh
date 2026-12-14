@@ -3,8 +3,11 @@
 A report joins an existing incident when it is close in place (within
 ``radius_m``), in time (the incident was updated within ``window``) and in
 wording (text-vector cosine at or above a threshold, lower when the category
-matches). Sensor spikes join any incident close in place and time. Otherwise a
-new incident starts. Each change to an incident yields an alert.
+matches). Sensor spikes join any incident close in place and time, and join
+another sensor incident within ``spike_merge_m``, since one pollution plume
+reaches several sensors. Otherwise a new incident starts. An incident raised by
+sensors alone is cleared once all its sensors read below ``confirm_aqi`` again
+for ``clear_after``. Each change to an incident yields an alert.
 """
 
 from __future__ import annotations
@@ -55,6 +58,8 @@ class Tuning:
     baseline_alpha: float = 0.05
     expire: timedelta = timedelta(hours=2)
     confirm_aqi: int = 101
+    spike_merge_m: float = 2000.0
+    clear_after: timedelta = timedelta(minutes=2)
     max_sensors: int = 5000
     max_incidents: int = 2000
 
@@ -76,6 +81,7 @@ class Incident:
     last_text: str = ""
     sensor_note: str = ""
     category_votes: dict[str, float] = field(default_factory=dict)
+    cleared: bool = False
 
     @property
     def source(self) -> str:
@@ -101,6 +107,8 @@ class Incident:
         if self.sensor_note:
             parts.append(self.sensor_note)
         summary = "; ".join(parts) + "."
+        if self.cleared:
+            summary = "Cleared: readings are back below unhealthy levels. " + summary
         if self.last_text:
             quote = self.last_text if len(self.last_text) <= 200 else self.last_text[:197] + "..."
             summary += f' Latest report: "{quote}"'
@@ -113,6 +121,7 @@ class Incident:
             "category": self.category,
             "severity": self.severity,
             "source": self.source,
+            "status": "cleared" if self.cleared else "active",
             "aqi": min(500, max(0, self.aqi)),
             "title": title[:120],
             "summary": summary[:600],
@@ -222,13 +231,22 @@ class Engine:
                 self._seen_reports.pop(rid, None)
         self.incidents[inc.id] = inc
 
-    def _candidates(self, lat: float, lon: float, now: datetime) -> list[tuple[float, Incident]]:
+    def _candidates(
+        self, lat: float, lon: float, now: datetime, spike: bool = False
+    ) -> list[tuple[float, Incident]]:
+        """Open incidents near (lat, lon) and updated within the window.
+
+        With ``spike`` set, sensor-backed incidents up to ``spike_merge_m`` away
+        also count, so one plume over several sensors stays one incident.
+        """
         out = []
         for inc in self.incidents.values():
+            if inc.cleared:
+                continue
             if now - inc.updated > self.t.window or inc.updated - now > self.t.window:
                 continue
             d = geo.haversine_m(lat, lon, inc.lat, inc.lon)
-            if d <= self.t.radius_m:
+            if d <= self.t.radius_m or (spike and inc.sensors and d <= self.t.spike_merge_m):
                 out.append((d, inc))
         return out
 
@@ -334,7 +352,7 @@ class Engine:
 
     def _sensor_spike(self, sid: str, s: _SensorState) -> Incident:
         aqi = aqi_pm25(s.pm25)
-        cands = self._candidates(s.lat, s.lon, s.ts)
+        cands = self._candidates(s.lat, s.lon, s.ts, spike=True)
         if cands:
             inc = min(cands, key=lambda c: c[0])[1]
             inc.updated = max(inc.updated, s.ts)
@@ -351,12 +369,54 @@ class Engine:
             self._store(inc)
         if sid not in inc.sensors:
             inc.sensors.append(sid)
+            if not inc.reports:
+                self._recentre(inc)
         inc.aqi = max(inc.aqi, aqi)
         inc.severity = max_severity(inc.severity, severity_from_aqi(aqi))
         inc.sensor_note = _sensor_note(sid, s.pm25, aqi)
         if not inc.reports and inc.category == "other":
             inc.category = _sensor_category(s)
         return inc
+
+    def _recentre(self, inc: Incident) -> None:
+        """Place a sensor-only incident at the mean position of its sensors."""
+        pts = [self.sensors[s] for s in inc.sensors if s in self.sensors]
+        if pts:
+            inc.lat = sum(p.lat for p in pts) / len(pts)
+            inc.lon = sum(p.lon for p in pts) / len(pts)
+
+    def sweep(self, now: datetime) -> list[Incident]:
+        """Clear sensor-only incidents whose sensors have all recovered.
+
+        An incident is cleared when it has had no new spike for ``clear_after``
+        and every one of its sensors has a fresh reading below ``confirm_aqi``.
+        A sensor that stopped reporting keeps its incident open until it
+        expires. Incidents with resident reports are never cleared this way:
+        people said something is wrong, so they stay until they expire.
+        Returns the incidents that were cleared.
+        """
+        out = []
+        for inc in self.incidents.values():
+            if inc.cleared or inc.reports or not inc.sensors:
+                continue
+            if now - inc.updated < self.t.clear_after:
+                continue
+            ok = True
+            for sid in inc.sensors:
+                s = self.sensors.get(sid)
+                if (
+                    s is None
+                    or now - s.ts > self.t.sensor_fresh
+                    or s.ts <= inc.updated
+                    or aqi_pm25(s.pm25) >= self.t.confirm_aqi
+                ):
+                    ok = False
+                    break
+            if ok:
+                inc.cleared = True
+                inc.updated = now
+                out.append(inc)
+        return out
 
 
 def _vote(votes: dict[str, float], current: str) -> str:

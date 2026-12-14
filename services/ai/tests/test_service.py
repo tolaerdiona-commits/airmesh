@@ -49,3 +49,25 @@ def test_metrics_render():
     text = svc.metrics.render()
     assert "# TYPE ai_events_total counter" in text
     assert "ai_incidents 0" in text and "ai_broker_connected 0" in text
+
+
+def reading_msg(minutes, pm25, sid="s-0001"):
+    ts = (T0 + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
+    d = {"id": f"{sid}-{minutes}", "sensor": sid, "ts": ts, "lat": 0.05, "lon": 0.07,
+         "pm25": pm25, "pm10": pm25 * 1.5, "no2": 20.0, "o3": 30.0}  # fmt: skip
+    return msg("readings", d)
+
+
+async def test_cleared_incident_is_published_again():
+    now = [T0 + timedelta(minutes=2)]
+    svc = Service(None, clock=lambda: now[0])
+    for minute, pm25 in ((0, 8.0), (1, 90.0), (2, 95.0)):
+        await svc.on_reading(reading_msg(minute, pm25))
+    first = svc.take_alerts()
+    assert len(first) == 1 and first[0]["status"] == "active"
+    await svc.on_reading(reading_msg(5, 9.0))
+    now[0] = T0 + timedelta(minutes=5, seconds=10)
+    second = svc.take_alerts()
+    assert [a["id"] for a in second] == [first[0]["id"]]
+    assert second[0]["status"] == "cleared"
+    check_alert(second[0])

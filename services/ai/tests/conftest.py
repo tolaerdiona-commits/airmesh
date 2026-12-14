@@ -13,7 +13,7 @@ _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,47}$")
 def check_alert(a: dict) -> None:
     assert set(a) == {
         "id", "created", "updated", "lat", "lon", "category", "severity",
-        "source", "aqi", "title", "summary", "reports", "sensors",
+        "source", "status", "aqi", "title", "summary", "reports", "sensors",
     }  # fmt: skip
     assert _ID.match(a["id"])
     for k in ("created", "updated"):
@@ -22,6 +22,7 @@ def check_alert(a: dict) -> None:
     assert a["category"] in {"traffic", "industrial", "smoke", "dust", "odor", "pollen", "other"}
     assert a["severity"] in {"low", "moderate", "high", "severe"}
     assert a["source"] in {"sensor", "report", "mixed"}
+    assert a["status"] in {"active", "cleared"}
     assert 0 <= a["aqi"] <= 500
     assert 1 <= len(a["title"]) <= 120 and len(a["summary"]) <= 600
     assert a["reports"] >= 0 and len(a["sensors"]) <= 20

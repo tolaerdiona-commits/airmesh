@@ -192,3 +192,62 @@ def test_parse_reading_rejects(change):
     d.update(change)
     with pytest.raises((ValueError, TypeError)):
         parse_reading(json.dumps(d).encode())
+
+
+def _spike(e, sid, t, lat=0.05, lon=0.07, pm25=90.0):
+    """Baseline, then two high readings: returns the incident from the spike."""
+    e.add_reading(reading(sid, t - timedelta(minutes=2), 8.0, lat, lon))
+    e.add_reading(reading(sid, t - timedelta(minutes=1), pm25, lat, lon))
+    return e.add_reading(reading(sid, t, pm25, lat, lon))
+
+
+def test_one_plume_over_several_sensors_is_one_incident(t0):
+    e = Engine()
+    t = t0 + timedelta(minutes=5)
+    a = _spike(e, "s-0001", t, lon=0.070)
+    b = _spike(e, "s-0002", t + timedelta(seconds=10), lon=0.080)  # about 1.1 km away
+    c = _spike(e, "s-0003", t + timedelta(seconds=20), lon=0.090)  # 2.2 km from the first
+    assert a.id == b.id == c.id
+    assert a.sensors == ["s-0001", "s-0002", "s-0003"]
+    assert abs(a.lon - 0.080) < 1e-9  # centred on its sensors
+    far = _spike(e, "s-0004", t + timedelta(seconds=30), lon=0.125)  # about 5 km away
+    assert far.id != a.id
+
+
+def test_sensor_incident_clears_when_readings_recover(t0):
+    e = Engine()
+    t = t0 + timedelta(minutes=5)
+    inc = _spike(e, "s-0001", t)
+    assert e.sweep(t + timedelta(minutes=1)) == []  # too soon
+    e.add_reading(reading("s-0001", t + timedelta(minutes=1), 60.0))  # still unhealthy
+    assert e.sweep(t + timedelta(minutes=3)) == []
+    e.add_reading(reading("s-0001", t + timedelta(minutes=4), 10.0))  # back to normal
+    cleared = e.sweep(t + timedelta(minutes=4, seconds=5))
+    assert cleared == [inc] and inc.cleared
+    alert = inc.to_alert()
+    check_alert(alert)
+    assert alert["status"] == "cleared" and alert["summary"].startswith("Cleared")
+    assert e.sweep(t + timedelta(minutes=10)) == []  # only once
+    # A later spike in the same place opens a new incident.
+    again = _spike(e, "s-0001", t + timedelta(minutes=20))
+    assert again is not None and again.id != inc.id and again.to_alert()["status"] == "active"
+
+
+def test_incident_with_reports_is_not_cleared(t0):
+    e = Engine()
+    t = t0 + timedelta(minutes=5)
+    inc = _spike(e, "s-0001", t)
+    e.add_report(rep(1, t + timedelta(seconds=30), text="Smoke from a fire"))
+    e.add_reading(reading("s-0001", t + timedelta(minutes=4), 10.0))
+    assert e.sweep(t + timedelta(minutes=5)) == [] and not inc.cleared
+
+
+def test_silent_sensor_keeps_incident_open(t0):
+    e = Engine()
+    t = t0 + timedelta(minutes=5)
+    inc = _spike(e, "s-0001", t)
+    b = _spike(e, "s-0002", t + timedelta(seconds=5), lon=0.075)
+    assert b.id == inc.id
+    e.add_reading(reading("s-0001", t + timedelta(minutes=4), 10.0))
+    # s-0002 sends nothing more: the incident stays open.
+    assert e.sweep(t + timedelta(minutes=5)) == [] and not inc.cleared

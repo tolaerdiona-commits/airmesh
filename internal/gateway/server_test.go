@@ -388,6 +388,7 @@ func TestEventsIntoState(t *testing.T) {
 		strings.Replace(string(alert("a-9", t0, "x").Payload), `"smoke"`, `"aliens"`, 1),
 		strings.Replace(string(alert("a-9", t0, "x").Payload), `"aqi":160`, `"aqi":9000`, 1),
 		strings.Replace(string(alert("a-9", t0, "x").Payload), `"title":"x"`, `"title":"<script>\u0000"`, 1),
+		strings.Replace(string(alert("a-9", t0, "x").Payload), `"status":""`, `"status":"resolved"`, 1),
 	}
 	for _, p := range badAlerts {
 		if err := g.HandleAlert(ctx, client.Message{Payload: []byte(p)}); err == nil {
@@ -399,6 +400,18 @@ func TestEventsIntoState(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &al)
 	if len(al.Alerts) != 3 || al.Alerts[0].ID != "a-4" || al.Alerts[2].ID != "a-2" {
 		t.Fatalf("alerts %+v", al.Alerts)
+	}
+	if al.Alerts[0].Status != "active" {
+		t.Errorf("missing status should read as active, got %q", al.Alerts[0].Status)
+	}
+	cleared := strings.Replace(string(alert("a-4", t0.Add(10*time.Minute), "Smoke near the north road").Payload), `"status":""`, `"status":"cleared"`, 1)
+	if err := g.HandleAlert(ctx, client.Message{Payload: []byte(cleared)}); err != nil {
+		t.Fatalf("cleared alert refused: %v", err)
+	}
+	_, body = g.do(t, "GET", "/api/v1/alerts?limit=1", "", nil)
+	_ = json.Unmarshal([]byte(body), &al)
+	if len(al.Alerts) != 1 || al.Alerts[0].ID != "a-4" || al.Alerts[0].Status != "cleared" {
+		t.Fatalf("cleared alert not stored: %+v", al.Alerts)
 	}
 	if resp, _ := g.do(t, "GET", "/api/v1/alerts?limit=0", "", nil); resp.StatusCode != 400 {
 		t.Errorf("limit=0: %d", resp.StatusCode)

@@ -157,6 +157,7 @@ var (
 	}
 	alertSeverities = map[string]bool{"low": true, "moderate": true, "high": true, "severe": true}
 	alertSources    = map[string]bool{"sensor": true, "report": true, "mixed": true}
+	alertStatuses   = map[string]bool{"active": true, "cleared": true}
 )
 
 // Alert is a classified, de-duplicated incident from the AI service.
@@ -169,6 +170,7 @@ type Alert struct {
 	Category string    `json:"category"`
 	Severity string    `json:"severity"`
 	Source   string    `json:"source"`
+	Status   string    `json:"status"` // "active" or "cleared"; empty means active
 	AQI      int       `json:"aqi"`
 	Title    string    `json:"title"`
 	Summary  string    `json:"summary"`
@@ -185,6 +187,12 @@ func (a *Alert) validate(b Bounds) error {
 	}
 	if !alertCategories[a.Category] || !alertSeverities[a.Severity] || !alertSources[a.Source] {
 		return invalid("bad category, severity or source")
+	}
+	if a.Status == "" {
+		a.Status = "active"
+	}
+	if !alertStatuses[a.Status] {
+		return invalid("bad status")
 	}
 	if a.AQI < 0 || a.AQI > 500 || a.Reports < 0 || a.Reports > 100000 || len(a.Sensors) > 20 {
 		return invalid("bad counts")

@@ -18,7 +18,7 @@ def check_alert(a: dict) -> None:
     assert _ID.match(a["id"])
     for k in ("created", "updated"):
         assert datetime.fromisoformat(a[k].replace("Z", "+00:00")).tzinfo is not None
-    assert 0.01 <= a["lat"] <= 0.09 and 0.01 <= a["lon"] <= 0.13
+    assert 41.29 <= a["lat"] <= 41.37 and 19.74 <= a["lon"] <= 19.90
     assert a["category"] in {"traffic", "industrial", "smoke", "dust", "odor", "pollen", "other"}
     assert a["severity"] in {"low", "moderate", "high", "severe"}
     assert a["source"] in {"sensor", "report", "mixed"}

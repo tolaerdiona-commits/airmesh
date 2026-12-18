@@ -164,8 +164,8 @@ def report_msg(rid: str, text: str, ts=T0) -> Message:
     payload = {
         "id": rid,
         "ts": ts.isoformat().replace("+00:00", "Z"),
-        "lat": 0.05,
-        "lon": 0.07,
+        "lat": 41.33,
+        "lon": 19.82,
         "text": text,
     }
     return Message("reports", 1, json.dumps(payload).encode(), False)

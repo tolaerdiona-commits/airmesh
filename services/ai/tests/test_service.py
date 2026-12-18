@@ -13,7 +13,7 @@ def msg(topic, d, offset=1):
 
 def report(i, minutes=0, text="Smoke from a fire by the market"):
     ts = (T0 + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
-    return {"id": f"r-{i}", "ts": ts, "lat": 0.05, "lon": 0.07, "text": text}
+    return {"id": f"r-{i}", "ts": ts, "lat": 41.33, "lon": 19.82, "text": text}
 
 
 async def test_reports_become_one_alert():
@@ -53,7 +53,7 @@ def test_metrics_render():
 
 def reading_msg(minutes, pm25, sid="s-0001"):
     ts = (T0 + timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
-    d = {"id": f"{sid}-{minutes}", "sensor": sid, "ts": ts, "lat": 0.05, "lon": 0.07,
+    d = {"id": f"{sid}-{minutes}", "sensor": sid, "ts": ts, "lat": 41.33, "lon": 19.82,
          "pm25": pm25, "pm10": pm25 * 1.5, "no2": 20.0, "o3": 30.0}  # fmt: skip
     return msg("readings", d)
 
@@ -71,3 +71,13 @@ async def test_cleared_incident_is_published_again():
     assert [a["id"] for a in second] == [first[0]["id"]]
     assert second[0]["status"] == "cleared"
     check_alert(second[0])
+
+
+async def test_model_readings_never_raise_alerts():
+    svc = Service(None, clock=lambda: T0 + timedelta(minutes=2))
+    for minute, pm25 in ((0, 8.0), (1, 90.0), (2, 95.0)):
+        m = reading_msg(minute, pm25, sid="om-r1c1")
+        d = json.loads(m.payload) | {"source": "open-meteo", "kind": "model"}
+        await svc.on_reading(msg("readings", d))
+    assert svc.take_alerts() == [] and svc.engine.sensors == {}
+    assert svc.metrics.get("ai_events_total", '{topic="readings"}') == 3

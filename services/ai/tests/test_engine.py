@@ -8,11 +8,11 @@ from conftest import check_alert
 from airmesh_ai.engine import Engine, Report, Tuning, aqi_pm25, parse_reading, parse_report
 
 
-def rep(i, t, lat=0.05, lon=0.07, text="Thick smoke from a fire near the market"):
+def rep(i, t, lat=41.33, lon=19.82, text="Thick smoke from a fire near the market"):
     return Report(f"r-{i}", t, lat, lon, text)
 
 
-def reading(sid, t, pm25, lat=0.05, lon=0.07, pm10=None, no2=20.0):
+def reading(sid, t, pm25, lat=41.33, lon=19.82, pm10=None, no2=20.0):
     return {
         "sensor": sid, "ts": t, "lat": lat, "lon": lon,
         "pm25": pm25, "pm10": pm10 if pm10 is not None else pm25 * 1.5, "no2": no2, "o3": 30.0,
@@ -31,7 +31,7 @@ def test_aqi_matches_go(c, aqi):
 def test_nearby_similar_reports_merge(t0):
     e = Engine()
     a = e.add_report(rep(1, t0))
-    b = e.add_report(rep(2, t0 + timedelta(minutes=5), lat=0.0505, text="Smoke over the market"))
+    b = e.add_report(rep(2, t0 + timedelta(minutes=5), lat=41.3305, text="Smoke over the market"))
     assert a is not None and b is not None and a.id == b.id
     assert b.reports == 2 and b.source == "report"
     check_alert(b.to_alert())
@@ -40,7 +40,7 @@ def test_nearby_similar_reports_merge(t0):
 def test_far_or_late_reports_do_not_merge(t0):
     e = Engine()
     a = e.add_report(rep(1, t0))
-    far = e.add_report(rep(2, t0, lat=0.06))  # about 1.1 km away
+    far = e.add_report(rep(2, t0, lat=41.34))  # about 1.1 km away
     late = e.add_report(rep(3, t0 + timedelta(hours=1)))
     assert len({a.id, far.id, late.id}) == 3
 
@@ -120,7 +120,7 @@ def test_caps(t0):
         e.add_reading(reading(f"s-{i}", t0, 5.0))
     assert len(e.sensors) == 2
     for i in range(3):
-        e.add_report(rep(i, t0 + timedelta(minutes=i), lat=0.02 + 0.02 * i))
+        e.add_report(rep(i, t0 + timedelta(minutes=i), lat=41.3 + 0.02 * i))
     assert len(e.incidents) == 2
     assert "r-0" not in e._seen_reports  # evicted with its incident
 
@@ -128,7 +128,7 @@ def test_caps(t0):
 def test_incidents_expire(t0):
     e = Engine()
     e.add_report(rep(1, t0))
-    e.add_report(rep(2, t0 + timedelta(hours=3), lat=0.02))
+    e.add_report(rep(2, t0 + timedelta(hours=3), lat=41.3))
     assert len(e.incidents) == 1
 
 
@@ -144,7 +144,7 @@ def test_alert_quotes_report_without_changing_fields(t0):
 
 
 def _payload(**kw):
-    d = {"id": "r-1", "ts": "2026-03-01T08:00:00Z", "lat": 0.05, "lon": 0.07, "text": "smoke"}
+    d = {"id": "r-1", "ts": "2026-03-01T08:00:00Z", "lat": 41.33, "lon": 19.82, "text": "smoke"}
     d.update(kw)
     return json.dumps(d).encode()
 
@@ -162,7 +162,7 @@ def test_parse_report_valid():
         _payload(id="R 1"),
         _payload(text=""),
         _payload(text="x" * 501),
-        _payload(lat="0.05"),
+        _payload(lat="41.33"),
         _payload(lat=1.5),
         _payload(ts="2026-03-01T08:00:00"),  # no time zone
         _payload(ts="yesterday"),
@@ -186,7 +186,7 @@ def test_parse_report_rejects(payload):
 )
 def test_parse_reading_rejects(change):
     d = {
-        "sensor": "s-0001", "ts": "2026-03-01T08:00:00Z", "lat": 0.05, "lon": 0.07,
+        "sensor": "s-0001", "ts": "2026-03-01T08:00:00Z", "lat": 41.33, "lon": 19.82,
         "pm25": 10, "pm10": 15, "no2": 20, "o3": 30,
     }  # fmt: skip
     d.update(change)
@@ -194,7 +194,7 @@ def test_parse_reading_rejects(change):
         parse_reading(json.dumps(d).encode())
 
 
-def _spike(e, sid, t, lat=0.05, lon=0.07, pm25=90.0):
+def _spike(e, sid, t, lat=41.33, lon=19.82, pm25=90.0):
     """Baseline, then two high readings: returns the incident from the spike."""
     e.add_reading(reading(sid, t - timedelta(minutes=2), 8.0, lat, lon))
     e.add_reading(reading(sid, t - timedelta(minutes=1), pm25, lat, lon))
@@ -204,14 +204,14 @@ def _spike(e, sid, t, lat=0.05, lon=0.07, pm25=90.0):
 def test_one_plume_over_several_sensors_is_one_incident(t0):
     e = Engine()
     t = t0 + timedelta(minutes=5)
-    a = _spike(e, "s-0001", t, lon=0.070)
-    b = _spike(e, "s-0002", t + timedelta(seconds=10), lon=0.080)  # about 1.1 km away
-    c = _spike(e, "s-0003", t + timedelta(seconds=20), lon=0.090)  # 2.2 km from the first
+    a = _spike(e, "s-0001", t, lon=19.82)
+    b = _spike(e, "s-0002", t + timedelta(seconds=10), lon=19.834)  # about 1.2 km away
+    c = _spike(e, "s-0003", t + timedelta(seconds=20), lon=19.848)  # 2.3 km from the first
     assert a.id == b.id == c.id
     assert a.sensors == ["s-0001", "s-0002", "s-0003"]
-    assert abs(a.lon - 0.080) < 1e-9  # centred on its sensors
+    assert abs(a.lon - 19.834) < 1e-9  # centred on its sensors
     assert "3 sensors above unhealthy levels" in a.to_alert()["summary"]
-    far = _spike(e, "s-0004", t + timedelta(seconds=30), lon=0.125)  # about 5 km away
+    far = _spike(e, "s-0004", t + timedelta(seconds=30), lon=19.89333)  # about 5 km away
     assert far.id != a.id
 
 
@@ -248,8 +248,33 @@ def test_silent_sensor_keeps_incident_open(t0):
     e = Engine()
     t = t0 + timedelta(minutes=5)
     inc = _spike(e, "s-0001", t)
-    b = _spike(e, "s-0002", t + timedelta(seconds=5), lon=0.075)
+    b = _spike(e, "s-0002", t + timedelta(seconds=5), lon=19.82667)
     assert b.id == inc.id
     e.add_reading(reading("s-0001", t + timedelta(minutes=4), 10.0))
     # s-0002 sends nothing more: the incident stays open.
     assert e.sweep(t + timedelta(minutes=5)) == [] and not inc.cleared
+
+
+def test_parse_reading_real_sources():
+    base = {
+        "sensor": "sc-7001", "ts": "2026-12-18T20:55:01Z", "lat": 41.33, "lon": 19.817,
+        "pm25": 18.3, "pm10": 31.4, "source": "sensor.community", "kind": "sensor",
+    }  # fmt: skip
+    d = parse_reading(json.dumps(base).encode())
+    assert d["no2"] == 0.0 and d["o3"] == 0.0 and d["source"] == "sensor.community"
+    old = dict(base)
+    del old["source"], old["kind"]
+    d = parse_reading(json.dumps(old | {"no2": 5, "o3": 6}).encode())
+    assert d["source"] == "simulated" and d["kind"] == "sensor"
+    bads = ({"source": "elsewhere"}, {"kind": "guess"}, {"no2": True}, {"lat": 0.05, "lon": 0.07})
+    for bad in bads:
+        with pytest.raises(ValueError):
+            parse_reading(json.dumps(base | bad).encode())
+
+
+def test_alert_named_after_nearest_place(t0):
+    e = Engine()
+    a = e.add_report(rep(1, t0, lat=41.3284, lon=19.8185))
+    assert a.to_alert()["title"].endswith("near Skanderbeg Square")
+    b = e.add_report(rep(2, t0, lat=41.295, lon=19.745, text="Dust from the quarry trucks"))
+    assert b.to_alert()["title"].endswith("near Tirana")

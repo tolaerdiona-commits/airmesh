@@ -90,7 +90,7 @@ class Incident:
         return "report" if self.reports else "sensor"
 
     def to_alert(self) -> dict:
-        place = geo.district(self.lat, self.lon)
+        place = geo.area_name(self.lat, self.lon)
         noun = {
             "traffic": "Traffic pollution",
             "industrial": "Industrial emissions",
@@ -193,20 +193,34 @@ def parse_report(payload: bytes) -> Report:
     return Report(d["id"], parse_time(str(d.get("ts", ""))), float(lat), float(lon), text)
 
 
+READING_SOURCES = {"simulated", "sensor.community", "open-meteo"}
+READING_KINDS = {"sensor", "model"}
+
+
 def parse_reading(payload: bytes) -> dict:
+    """Parse and validate a reading. NO2 and O3 are optional (low-cost particle
+    sensors do not measure them) and read as 0 when missing; ``source`` and
+    ``kind`` default to "simulated" and "sensor". Raises ValueError."""
     if len(payload) > 4096:
         raise ValueError("reading too large")
     d = json.loads(payload)
     if not isinstance(d, dict) or not _valid_id(d.get("sensor")):
         raise ValueError("bad reading")
+    for k in ("no2", "o3"):
+        if d.get(k) is None:
+            d[k] = 0.0
     for k in ("lat", "lon", "pm25", "pm10", "no2", "o3"):
         v = d.get(k)
-        if not isinstance(v, int | float) or not math.isfinite(v):
+        if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
             raise ValueError(f"bad {k}")
     if not geo.inside(d["lat"], d["lon"]):
-        raise ValueError("location outside the city")
+        raise ValueError("location outside the service area")
     if not all(0 <= d[k] <= 10000 for k in ("pm25", "pm10", "no2", "o3")):
         raise ValueError("concentration out of range")
+    d.setdefault("source", "simulated")
+    d.setdefault("kind", "sensor")
+    if d["source"] not in READING_SOURCES or d["kind"] not in READING_KINDS:
+        raise ValueError("bad source or kind")
     d["ts"] = parse_time(str(d.get("ts", "")))
     return d
 

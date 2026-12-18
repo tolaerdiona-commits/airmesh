@@ -167,7 +167,7 @@ async def test_report_becomes_alert_through_real_stack(stack):
                 _http,
                 "POST",
                 f"{gw}/api/v1/reports",
-                {"text": text, "lat": 0.05 + i * 0.0003, "lon": 0.07},
+                {"text": text, "lat": 41.33 + i * 0.0003, "lon": 19.82},
                 sess["token"],
             )
             assert status == 202, body

@@ -113,6 +113,10 @@ class Service:
             self.metrics.inc("ai_events_invalid_total", label("topic", TOPIC_READINGS))
             return
         self.metrics.inc("ai_events_total", label("topic", TOPIC_READINGS))
+        if d["kind"] == "model":
+            # Model estimates cover kilometres and change hourly. They are
+            # shown on the map but never raise or back an alert.
+            return
         inc = self.engine.add_reading(d)
         if inc is not None:
             self._dirty.add(inc.id)

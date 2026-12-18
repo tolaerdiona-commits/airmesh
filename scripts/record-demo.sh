@@ -1,6 +1,6 @@
 #!/bin/sh
-# Records a narrated walkthrough of the dashboard as a video, plus five
-# screenshots, into ./demo-out (not committed). Starts the stack if needed,
+# Records a narrated walkthrough of the dashboard as a video, a short phone
+# tour, and seven screenshots into ./demo-out (not committed). Starts the stack if needed,
 # posts a few synthetic resident reports and waits for sensor spikes.
 #
 # By default it records the simulated sensors over Tirana, which spike on a
@@ -39,9 +39,15 @@ docker run --rm --network host --ipc host \
   -v "$PWD/dashboard:/work:ro" -v "$out:/out" -w /work \
   "$image" npx --no-install playwright test -c demo/playwright.config.ts
 
-video=$(find "$out" -name '*.webm' | head -n 1)
+video=$(find "$out" -path '*walkthrough*' -name '*.webm' | head -n 1)
 mv "$video" "$out/airmesh-demo.webm"
+phone=$(find "$out" -path '*phone*' -name '*.webm' | head -n 1)
+if [ -n "$phone" ]; then mv "$phone" "$out/airmesh-demo-phone.webm"; fi
 if command -v ffmpeg >/dev/null 2>&1; then
+  if [ -e "$out/airmesh-demo-phone.webm" ]; then
+    ffmpeg -loglevel error -y -i "$out/airmesh-demo-phone.webm" \
+      -c:v libx264 -pix_fmt yuv420p -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -movflags +faststart "$out/airmesh-demo-phone.mp4"
+  fi
   ffmpeg -loglevel error -y -i "$out/airmesh-demo.webm" \
     -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$out/airmesh-demo.mp4"
   ffmpeg -loglevel error -y -i "$out/airmesh-demo.webm" \

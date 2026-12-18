@@ -1,6 +1,10 @@
 # AirMesh local stack. Only the gateway (8080) and dashboard (3000) are
 # published, and only on 127.0.0.1. Secrets come from .env; create it with
 # scripts/gen-env.sh. Prometheus runs with: docker compose --profile metrics up
+#
+# Data comes from one of two profiles, picked by COMPOSE_PROFILES in .env:
+#   live       real Tirana data from Sensor.Community and Open-Meteo (feeder)
+#   simulated  made-up sensors placed over Tirana (sensors), used by the tests
 
 name: airmesh
 
@@ -79,6 +83,10 @@ services:
     environment:
       AIRMESH_SESSION_KEY: ${AIRMESH_SESSION_KEY:?set AIRMESH_SESSION_KEY in .env (scripts/gen-env.sh)}
       AIRMESH_ALLOWED_ORIGINS: ${AIRMESH_ALLOWED_ORIGINS:-http://localhost:3000}
+      # Place search adds OpenStreetMap results through this Nominatim server;
+      # set it empty to search only the built-in list of places.
+      AIRMESH_GEOCODER_URL: ${AIRMESH_GEOCODER_URL-https://nominatim.openstreetmap.org}
+      AIRMESH_USER_AGENT: ${AIRMESH_USER_AGENT:-}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
@@ -122,8 +130,31 @@ services:
       timeout: 3s
       retries: 12
 
+  # Real data for Tirana: Sensor.Community every 5 minutes, the CAMS model
+  # through Open-Meteo every 30. Needs internet access; no account or key.
+  feeder:
+    <<: *go
+    profiles: [live]
+    command:
+      - feeder
+      - -addr=broker:7443
+      - -ca=/certs/ca.crt
+      - -server-name=broker
+      - -token-file=/tokens/sensors.token
+    environment:
+      AIRMESH_USER_AGENT: ${AIRMESH_USER_AGENT:-}
+    volumes:
+      - certs:/certs:ro
+      - tokens:/tokens:ro
+    depends_on:
+      broker: { condition: service_healthy }
+      tokens-init: { condition: service_completed_successfully }
+
+  # Simulated sensors placed over Tirana, for tests and demos without the
+  # internet. Every reading is marked "simulated".
   sensors:
     <<: *go
+    profiles: [simulated]
     command:
       - loadgen
       - -addr=broker:7443
@@ -149,6 +180,8 @@ services:
       context: dashboard
       args:
         VITE_GATEWAY_URL: http://localhost:8080
+        # OpenStreetMap tiles; set AIRMESH_TILE_URL empty for a map without tiles.
+        VITE_TILE_URL: ${AIRMESH_TILE_URL-https://tile.openstreetmap.org}
     ports:
       - "127.0.0.1:3000:8080"
     tmpfs:

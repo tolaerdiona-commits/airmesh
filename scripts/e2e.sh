@@ -6,7 +6,10 @@
 set -eu
 cd "$(dirname "$0")/.."
 
-export COMPOSE_PROFILES=metrics
+# Simulated sensors and no outside services, so the test is the same
+# every time and needs no internet.
+export COMPOSE_PROFILES=simulated,metrics
+export AIRMESH_GEOCODER_URL= AIRMESH_TILE_URL=
 # Faster spikes so the test does not wait long for a sensor alert.
 export AIRMESH_SPIKE_EVERY="${AIRMESH_SPIKE_EVERY:-10s}"
 

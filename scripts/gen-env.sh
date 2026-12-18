@@ -13,5 +13,7 @@ key() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
   echo "AIRMESH_TOKEN_KEY=$(key)"
   echo "AIRMESH_SESSION_KEY=$(key)"
   echo "AIRMESH_ALLOWED_ORIGINS=http://localhost:3000"
+  echo "# live: real Tirana data (needs internet). simulated: made-up sensors."
+  echo "COMPOSE_PROFILES=live"
 } > .env
 echo "wrote .env"

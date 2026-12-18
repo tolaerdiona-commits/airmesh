@@ -1,7 +1,12 @@
 #!/bin/sh
 # Records a narrated walkthrough of the dashboard as a video, plus five
 # screenshots, into ./demo-out (not committed). Starts the stack if needed,
-# posts a few synthetic resident reports and waits for real sensor spikes.
+# posts a few synthetic resident reports and waits for sensor spikes.
+#
+# By default it records the simulated sensors over Tirana, which spike on a
+# timer, on top of the real OpenStreetMap tiles. DEMO_DATA=live records the
+# real Sensor.Community and CAMS data instead; real air rarely spikes on cue,
+# so the sensor-spike part may show no alert.
 # Takes about four minutes. Needs dashboard/node_modules (npm ci) and Docker;
 # ffmpeg, if installed, also makes an MP4 and a GIF from the video.
 # Pass --no-build to use images that are already built.
@@ -19,6 +24,11 @@ fi
 build=--build
 if [ "${1:-}" = "--no-build" ]; then build=--no-build; fi
 [ -e .env ] || ./scripts/gen-env.sh
+if [ "${DEMO_DATA:-simulated}" = live ]; then
+  export COMPOSE_PROFILES=live
+else
+  export COMPOSE_PROFILES=simulated
+fi
 # Spikes every 20 seconds, and recovered alerts clear after 30 seconds
 # instead of two minutes, so the walkthrough does not wait long.
 AIRMESH_SPIKE_EVERY=20s AIRMESH_CLEAR_AFTER=30 docker compose up -d $build --wait --wait-timeout 300

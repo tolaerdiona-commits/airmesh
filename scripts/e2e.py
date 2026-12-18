@@ -171,10 +171,31 @@ def main() -> int:
     )
     if sensors:
         check("sensor readings reach the gateway", True, f"{len(sensors)} sensors")
+        check(
+            "simulated readings are marked simulated, inside Tirana",
+            all(
+                x.get("source") == "simulated"
+                and 41.29 <= x["lat"] <= 41.37
+                and 19.74 <= x["lon"] <= 19.90
+                for x in sensors
+            ),
+            repr(sensors[0]),
+        )
+
+    # 3b. Place search answers from the built-in list with no outside service.
+    status, _, body = http("GET", GATEWAY + "/api/v1/places?q=skanderbeg")
+    found = json.loads(body) if status == 200 else {}
+    check(
+        "place search finds Skanderbeg Square offline",
+        status == 200
+        and not found.get("online")
+        and [p["name"] for p in found.get("places", [])][:1] == ["Skanderbeg Square"],
+        f"status {status}, {found}",
+    )
 
     # 4. A resident report becomes an alert through the AI service.
     token = new_session()
-    status = post_report(token, "Thick smoke from a fire by the old mill, my eyes burn", 0.05, 0.05)
+    status = post_report(token, "Thick smoke from a fire by the bazaar, my eyes burn", 41.33, 19.79)
     check("report accepted", status == 202, f"status {status}")
     rep = wait_for(
         "report becomes an alert",
@@ -194,9 +215,9 @@ def main() -> int:
         check("sensor spike becomes an alert", True, f"AQI {spike[0].get('aqi')}")
 
     # 6. Bad input is refused.
-    status = post_report(token, "x" * 600, 0.05, 0.05)
+    status = post_report(token, "x" * 600, 41.33, 19.79)
     check("oversized report refused", status in (400, 413, 422), f"status {status}")
-    status = post_report("not-a-token", "dust", 0.05, 0.05)
+    status = post_report("not-a-token", "dust", 41.33, 19.79)
     check("report without a valid session refused", status == 401, f"status {status}")
 
     # 7. WebSocket origin check.
@@ -242,7 +263,7 @@ def main() -> int:
     status = wait_for(
         "report accepted after broker restart",
         lambda: (
-            post_report(token, "Strong chemical smell, like paint, at the market", 0.05, 0.11)
+            post_report(token, "Strong chemical smell, like paint, at the market", 41.33, 19.87)
             == 202
         ),
         60,

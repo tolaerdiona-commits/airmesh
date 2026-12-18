@@ -29,13 +29,14 @@ report() {
 }
 
 echo "Posting synthetic resident reports:"
-report "Thick black smoke from a fire behind the old mill" 0.050 0.040
+# Synthetic reports at real places in Tirana.
+report "Thick black smoke from a fire behind the bazaar" 41.3301 19.8247
 sleep 11
-report "Smoke near the mill, smells like burning plastic" 0.051 0.041
+report "Smoke near the New Bazaar, smells like burning plastic" 41.3308 19.8254
 sleep 11
-report "Clouds of dust from the building site on the ridge road" 0.082 0.118
+report "Clouds of dust from the building site by Farka Lake" 41.3150 19.8600
 sleep 11
-report "Strong chemical smell like solvent by the market" 0.050 0.110
+report "Strong chemical smell like solvent in Laprakë" 41.3394 19.7944
 
 echo
 echo "Waiting for the AI service and a sensor spike..."
@@ -51,5 +52,5 @@ for a in alerts[:10]:
     print(f"  [{sev:>8}] {title} ({src}, {n} report(s){extra})")
 '
 echo
-echo "The two smoke reports near the mill should share one alert."
+echo "The two smoke reports near the New Bazaar should share one alert."
 echo "Leave it running and watch http://localhost:3000, or stop it with: docker compose down"

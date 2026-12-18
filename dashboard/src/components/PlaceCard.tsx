@@ -1,14 +1,14 @@
-import { districtOf, inSea } from "../city";
-import { RADIUS_M, aqiBand, estimateAt } from "../field";
+import { MODEL_RADIUS_M, RADIUS_M, aqiBand, estimateAt } from "../field";
 import { distanceM, formatDistance, type Point } from "../geo";
-import { AQI_BAND } from "../labels";
+import { AQI_BAND, SOURCE_LABEL } from "../labels";
+import { describePoint } from "../places";
 import type { Alert, Sensor } from "../types";
 
 const NEARBY_M = 1000;
 
 export interface Probe extends Point {
   name: string;
-  /** The line under the name: a place's kind and district. */
+  /** The line under the name: what the place is, or where a point is. */
   note: string;
 }
 
@@ -31,7 +31,6 @@ export function PlaceCard({
   const nearby = alerts
     .filter((a) => a.status !== "cleared" && distanceM(place, a) <= NEARBY_M)
     .slice(0, 5);
-  const sea = inSea(place);
 
   return (
     <section className="place-card" aria-label={`Air at ${place.name}`}>
@@ -53,18 +52,22 @@ export function PlaceCard({
             </span>
           </p>
           <p className="place-detail">PM2.5 about {est.pm25.toFixed(1)} µg/m³</p>
-          <p className="place-detail">
-            Nearest sensor {est.nearest.sensor.sensor}, {formatDistance(est.nearest.distanceM)} away, reads AQI{" "}
-            {est.nearest.sensor.aqi}
-          </p>
-          <p className="place-source">
-            Estimated from {est.used} simulated {est.used === 1 ? "sensor" : "sensors"} within{" "}
-            {formatDistance(RADIUS_M)}.
+          {est.nearest && (
+            <p className="place-detail">
+              Nearest sensor {est.nearest.sensor.sensor} ({SOURCE_LABEL[est.nearest.sensor.source]}),{" "}
+              {formatDistance(est.nearest.distanceM)} away, reads AQI {est.nearest.sensor.aqi}
+            </p>
+          )}
+          <p className="place-source" data-testid="place-basis">
+            {est.basis === "sensors"
+              ? `Estimated from ${est.used} ${sensorWord(est.used, sensors)} within ${formatDistance(RADIUS_M)}.`
+              : `No sensor within ${formatDistance(RADIUS_M)}, so this is the CAMS model's estimate for the area (about 11 km cells, via Open-Meteo), not a measurement.`}
           </p>
         </>
       ) : (
         <p className="place-detail">
-          {sea ? "This point is out at sea. " : ""}No sensor within {formatDistance(RADIUS_M)}, so no estimate.
+          No sensor within {formatDistance(RADIUS_M)} and no model value within{" "}
+          {formatDistance(MODEL_RADIUS_M)}, so no estimate.
         </p>
       )}
       {nearby.length > 0 && (
@@ -85,7 +88,14 @@ export function PlaceCard({
   );
 }
 
+/** "simulated sensors" when every measuring sensor is simulated. */
+function sensorWord(n: number, sensors: readonly Sensor[]): string {
+  const simulated = sensors.some((s) => s.kind === "sensor" && s.source === "simulated");
+  const noun = n === 1 ? "sensor" : "sensors";
+  return simulated ? `simulated ${noun}` : noun;
+}
+
 /** The card heading for a point clicked on the map. */
 export function probeAt(p: Point): Probe {
-  return { ...p, name: "Point on the map", note: inSea(p) ? "At sea" : districtOf(p) };
+  return { ...p, name: "Point on the map", note: describePoint(p) };
 }

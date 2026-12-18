@@ -38,33 +38,33 @@ main { display: grid; grid-template-columns: minmax(0, 2fr) minmax(18rem, 1fr); 
 @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
 .map-panel, aside { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.75rem; }
 aside { display: flex; flex-direction: column; gap: 0.75rem; max-height: calc(100vh - 8rem); overflow: auto; }
-/* The map: a base drawing, the pollution canvas and an overlay, stacked in
-   one stage that moves and zooms with a CSS transform. */
+/* The map: OpenStreetMap tiles, the pollution canvas and an overlay,
+   stacked in one stage that moves and zooms with a CSS transform. */
 .map-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 1rem; margin-bottom: 0.6rem; font-size: 0.9rem; }
 .map-frame {
   position: relative; overflow: hidden; aspect-ratio: 3 / 2; border-radius: 6px;
   border: 1px solid var(--line); touch-action: none; cursor: crosshair; user-select: none;
-  background: #a9cbe3;
+  background: #e8e6e1;
 }
 .map-frame.dragging { cursor: grabbing; }
 .map-stage { position: absolute; inset: 0; transform-origin: 0 0; }
 .map-stage > * { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .map-heat { image-rendering: auto; pointer-events: none; }
-.map-base .sea { fill: #a9cbe3; }
-.map-base .land { fill: #eef0ea; }
-.map-base .park { fill: #cfe5c4; }
-.map-base .river { fill: none; stroke: #8db9d9; stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
-.map-base .road-casing { fill: none; stroke: #c9ccd1; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-.map-base .road-casing.major { stroke-width: 8; }
-.map-base .road { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.map-base .road.major { stroke: #fbe7b5; stroke-width: 5.5; }
-.district-name {
-  fill: #2c3440; fill-opacity: 0.55; font-weight: 700; text-anchor: middle; letter-spacing: 0.08em;
-  text-transform: uppercase; pointer-events: none;
+.map-tiles { pointer-events: none; overflow: hidden; }
+.map-tiles img { position: absolute; display: block; max-width: none; user-select: none; }
+.sensor { stroke: #1c2430; stroke-width: 1; }
+.sensor.source-simulated { stroke-dasharray: 2 1.5; }
+.model-point { stroke: #1c2430; stroke-width: 1; fill-opacity: 0.55; }
+.map-attribution {
+  position: absolute; right: 0; bottom: 0; margin: 0; padding: 0.1rem 0.4rem; font-size: 0.7rem;
+  background: #ffffffd9; color: #1c2430; border-top-left-radius: 4px;
 }
-.landmark circle { fill: #1c2430; }
-.landmark text { fill: #1c2430; paint-order: stroke; stroke: #ffffffcc; stroke-width: 3px; pointer-events: none; }
-.sensor { stroke: #00000066; stroke-width: 0.5; }
+.map-attribution a { color: inherit; }
+.data-mode { font-size: 0.8rem; padding: 0.1rem 0.5rem; border-radius: 999px; border: 1px solid var(--line); }
+.data-mode.mode-live { background: #dcfce7; color: #14532d; border-color: #86efac; }
+.data-mode.mode-simulated, .data-mode.mode-mixed { background: #fef3c7; color: #78350f; border-color: #fcd34d; }
+.place-results li.search-online { border-top: 1px solid var(--line); font-style: italic; }
+.place-results li.note { font-size: 0.8rem; color: var(--muted); }
 .place-pin path { fill: var(--accent); stroke: #fff; stroke-width: 1.5; }
 .place-pin .pin-dot { fill: #fff; }
 .map-controls { position: absolute; top: 0.5rem; right: 0.5rem; display: flex; flex-direction: column; gap: 0.25rem; }

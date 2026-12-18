@@ -5,10 +5,10 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { COAST, DISTRICTS, LANDMARKS, PARKS, RIVER, ROADS, inSea } from "../city";
+import { tileUrl } from "../config";
 import { fieldPixels } from "../field";
-import { H, W, toLat, toLon, toX, toY, type Point } from "../geo";
-import { AQI_BAND, CATEGORY_LABEL, SEVERITY_LABEL } from "../labels";
+import { H, W, latOfTile, lonOfTile, tileX, tileY, toLat, toLon, toX, toY, type Point } from "../geo";
+import { AQI_BAND, CATEGORY_LABEL, SEVERITY_LABEL, SOURCE_LABEL } from "../labels";
 import { CITY, type Alert, type Sensor } from "../types";
 
 const RADIUS = { low: 10, moderate: 14, high: 18, severe: 24 } as const;
@@ -54,29 +54,76 @@ export function centreOn(p: Point, k: number): View {
   return clamp({ k, x: 0.5 - ux * k, y: 0.5 - uy * k });
 }
 
-const pts = (points: [number, number][]) =>
-  points.map(([lat, lon]) => `${toX(lon).toFixed(1)},${toY(lat).toFixed(1)}`).join(" ");
+// Tile zoom for the whole area at k = 1: one OpenStreetMap tile is about
+// 230 of the map's 960 units across, so the area is four to five tiles wide.
+const BASE_TILE_ZOOM = 13;
+const MAX_TILE_ZOOM = 17;
 
-const LAND = `${pts(COAST)} ${W},0 0,0`;
-const SEA = `${pts(COAST)} ${W},${H} 0,${H}`;
+interface Tile {
+  key: string;
+  src: string;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
-/** The static base map: sea, land, parks, river and roads. */
-function BaseMap() {
+/** The tiles at zoom z that cover map units [x0, x1] by [y0, y1]. */
+export function tilesFor(base: string, z: number, x0: number, x1: number, y0: number, y1: number): Tile[] {
+  const tx0 = Math.floor(tileX(toLon(Math.max(0, x0)), z));
+  const tx1 = Math.floor(tileX(toLon(Math.min(W, x1)), z));
+  const ty0 = Math.floor(tileY(toLat(Math.max(0, y0)), z));
+  const ty1 = Math.floor(tileY(toLat(Math.min(H, y1)), z));
+  const out: Tile[] = [];
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const left = toX(lonOfTile(tx, z));
+      const top = toY(latOfTile(ty, z));
+      out.push({
+        key: `${z}/${tx}/${ty}`,
+        src: `${base}/${z}/${tx}/${ty}.png`,
+        left: (left / W) * 100,
+        top: (top / H) * 100,
+        width: ((toX(lonOfTile(tx + 1, z)) - left) / W) * 100,
+        height: ((toY(latOfTile(ty + 1, z)) - top) / H) * 100,
+      });
+    }
+  }
+  return out;
+}
+
+/** OpenStreetMap tiles under the map: the whole area at the base zoom, and
+ * sharper tiles for just the visible part when zoomed in. Only tiles in
+ * view are fetched, as the tile usage policy asks. */
+function BaseTiles({ view }: { view: View }) {
+  const base = tileUrl();
+  if (!base) return null;
+  const z = Math.min(MAX_TILE_ZOOM, BASE_TILE_ZOOM + Math.round(Math.log2(view.k)));
+  const tiles = tilesFor(base, BASE_TILE_ZOOM, 0, W, 0, H);
+  if (z > BASE_TILE_ZOOM) {
+    const x0 = (-view.x / view.k) * W;
+    const y0 = (-view.y / view.k) * H;
+    tiles.push(...tilesFor(base, z, x0, x0 + W / view.k, y0, y0 + H / view.k));
+  }
   return (
-    <svg className="map-base" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-      <polygon points={SEA} className="sea" />
-      <polygon points={LAND} className="land" />
-      {PARKS.map((p) => (
-        <polygon key={p.name} points={pts(p.points)} className="park" />
+    <div className="map-tiles" aria-hidden="true">
+      {tiles.map((t) => (
+        <img
+          key={t.key}
+          src={t.src}
+          alt=""
+          draggable={false}
+          decoding="async"
+          // The page sends no referrer anywhere else; the tile server asks
+          // for one, so tiles send the page's origin only.
+          referrerPolicy="strict-origin-when-cross-origin"
+          onError={(e) => {
+            e.currentTarget.hidden = true;
+          }}
+          style={{ left: `${t.left}%`, top: `${t.top}%`, width: `${t.width}%`, height: `${t.height}%` }}
+        />
       ))}
-      {ROADS.map((r) => (
-        <polyline key={r.name} points={pts(r.points)} className={`road-casing${r.major ? " major" : ""}`} />
-      ))}
-      {ROADS.map((r) => (
-        <polyline key={r.name} points={pts(r.points)} className={`road${r.major ? " major" : ""}`} />
-      ))}
-      <polyline points={pts(RIVER.points)} className="river" />
-    </svg>
+    </div>
   );
 }
 
@@ -91,13 +138,12 @@ function PollutionLayer({ sensors }: { sensors: Sensor[] }) {
       const ctx = canvas.current?.getContext("2d");
       if (!ctx) return;
       const lonStep = (CITY.maxLon - CITY.minLon) / GRID_COLS;
-      const latStep = (CITY.maxLat - CITY.minLat) / GRID_ROWS;
+      // Rows follow the map's Mercator y, so each cell sits under its pixels.
       const px = fieldPixels(
         GRID_COLS,
         GRID_ROWS,
-        (c, r) => ({ lon: CITY.minLon + (c + 0.5) * lonStep, lat: CITY.maxLat - (r + 0.5) * latStep }),
+        (c, r) => ({ lon: CITY.minLon + (c + 0.5) * lonStep, lat: toLat(((r + 0.5) * H) / GRID_ROWS) }),
         sensors,
-        inSea,
       );
       ctx.putImageData(new ImageData(px, GRID_COLS, GRID_ROWS), 0, 0);
     };
@@ -221,59 +267,43 @@ export function MapView({
           className="map-stage"
           style={{ transform: `translate(${view.x * 100}%, ${view.y * 100}%) scale(${view.k})` }}
         >
-          <BaseMap />
+          <BaseTiles view={view} />
           {showLayer && <PollutionLayer sensors={sensors} />}
           <svg
             ref={overlay}
             className="map"
             viewBox={`0 0 ${W} ${H}`}
             role="img"
-            aria-label="City map with estimated air pollution"
+            aria-label="Map of Tirana with estimated air pollution"
             style={{ "--s": s } as CSSProperties}
           >
-            {DISTRICTS.flatMap((row, r) =>
-              row.map((name, c) => (
-                <text
-                  key={name}
-                  x={((c + 0.5) * W) / 3}
-                  y={H - ((r + 0.5) * H) / 3}
-                  className="district-name"
-                  fontSize={22 * s}
-                >
-                  {name}
-                </text>
-              )),
-            )}
-            {LANDMARKS.map((l) => {
-              // Labels near the east edge go to the left of their dot.
-              const east = toX(l.lon) > W * 0.8;
-              return (
-                <g key={l.name} className="landmark">
-                  <circle cx={toX(l.lon)} cy={toY(l.lat)} r={3 * s} />
-                  <text
-                    x={toX(l.lon) + (east ? -6 : 6) * s}
-                    y={toY(l.lat) + 4 * s}
-                    fontSize={12 * s}
-                    textAnchor={east ? "end" : "start"}
-                  >
-                    {l.name}
-                  </text>
-                </g>
-              );
-            })}
             {showSensors &&
-              sensors.map((x) => (
-                <circle
-                  key={x.sensor}
-                  cx={toX(x.lon)}
-                  cy={toY(x.lat)}
-                  r={4 * s}
-                  fill={AQI_BAND[x.category].color}
-                  className="sensor"
-                >
-                  <title>{`${x.sensor}: AQI ${x.aqi} (${AQI_BAND[x.category].label}), PM2.5 ${x.pm25.toFixed(1)} µg/m³`}</title>
-                </circle>
-              ))}
+              sensors.map((x) =>
+                x.kind === "model" ? (
+                  <rect
+                    key={x.sensor}
+                    x={toX(x.lon) - 5 * s}
+                    y={toY(x.lat) - 5 * s}
+                    width={10 * s}
+                    height={10 * s}
+                    fill={AQI_BAND[x.category].color}
+                    className="model-point"
+                  >
+                    <title>{`Model estimate for this area (${SOURCE_LABEL[x.source]}): AQI ${x.aqi}, PM2.5 ${x.pm25.toFixed(1)} µg/m³`}</title>
+                  </rect>
+                ) : (
+                  <circle
+                    key={x.sensor}
+                    cx={toX(x.lon)}
+                    cy={toY(x.lat)}
+                    r={4.5 * s}
+                    fill={AQI_BAND[x.category].color}
+                    className={`sensor source-${x.source === "simulated" ? "simulated" : "real"}`}
+                  >
+                    <title>{`${x.sensor} (${SOURCE_LABEL[x.source]}): AQI ${x.aqi} (${AQI_BAND[x.category].label}), PM2.5 ${x.pm25.toFixed(1)} µg/m³`}</title>
+                  </circle>
+                ),
+              )}
             {alerts.map((a) => (
               <g
                 key={a.id}
@@ -298,6 +328,14 @@ export function MapView({
             )}
           </svg>
         </div>
+        {tileUrl() && (
+          <p className="map-attribution" onPointerDown={(e) => e.stopPropagation()}>
+            ©{" "}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">
+              OpenStreetMap contributors
+            </a>
+          </p>
+        )}
         <div className="map-controls" onPointerDown={(e) => e.stopPropagation()}>
           <button type="button" aria-label="Zoom in" onClick={() => zoomBy(1.5)}>
             +
@@ -305,7 +343,7 @@ export function MapView({
           <button type="button" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.5)}>
             −
           </button>
-          <button type="button" aria-label="Show the whole city" onClick={() => onView(HOME)}>
+          <button type="button" aria-label="Show all of Tirana" onClick={() => onView(HOME)}>
             ⤢
           </button>
         </div>

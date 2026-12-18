@@ -1,41 +1,76 @@
 // Estimates air quality between sensors, for the map's pollution layer and
 // for "what is the air like here". Inverse distance weighting over the
-// sensors within RADIUS_M: a simple, honest estimate that never invents a
-// value where no sensor is near.
+// measuring sensors within RADIUS_M. Where no sensor is that close, the CAMS
+// model's values (kind "model", about 11 km cells) fill in, and the estimate
+// says so. Where neither is near, there is no estimate.
 import { distanceM, type Point } from "./geo";
 import type { Sensor } from "./types";
 
 export const RADIUS_M = 1500;
+/** How far a model grid point's value is used. */
+export const MODEL_RADIUS_M = 9000;
 const POWER = 2;
+
+export type Basis = "sensors" | "model";
 
 export interface Estimate {
   aqi: number;
   pm25: number;
-  /** Sensors that went into the estimate. */
+  /** Sensors or model points that went into the estimate. */
   used: number;
-  nearest: { sensor: Sensor; distanceM: number };
+  basis: Basis;
+  /** The nearest measuring sensor, if there is any. */
+  nearest: { sensor: Sensor; distanceM: number } | null;
 }
 
-/** The estimated AQI and PM2.5 at a point, or null with no sensor in range. */
-export function estimateAt(p: Point, sensors: readonly Sensor[]): Estimate | null {
+export interface Split {
+  measured: Sensor[];
+  model: Sensor[];
+}
+
+/** Separates measurements from model values. */
+export function splitSensors(sensors: readonly Sensor[]): Split {
+  const measured: Sensor[] = [];
+  const model: Sensor[] = [];
+  for (const s of sensors) (s.kind === "model" ? model : measured).push(s);
+  return { measured, model };
+}
+
+function idw(p: Point, list: readonly Sensor[], radius: number) {
   let wSum = 0;
   let aqi = 0;
   let pm25 = 0;
   let used = 0;
-  let nearest: Estimate["nearest"] | null = null;
-  for (const s of sensors) {
+  for (const s of list) {
     const d = distanceM(p, s);
-    if (!nearest || d < nearest.distanceM) nearest = { sensor: s, distanceM: d };
-    if (d > RADIUS_M) continue;
-    if (d < 1) return { aqi: s.aqi, pm25: s.pm25, used: 1, nearest: { sensor: s, distanceM: d } };
+    if (d > radius) continue;
+    if (d < 1) return { aqi: s.aqi, pm25: s.pm25, used: 1 };
     const w = 1 / d ** POWER;
     wSum += w;
     aqi += w * s.aqi;
     pm25 += w * s.pm25;
     used++;
   }
-  if (used === 0 || !nearest) return null;
-  return { aqi: Math.round(aqi / wSum), pm25: pm25 / wSum, used, nearest };
+  return used === 0 ? null : { aqi: Math.round(aqi / wSum), pm25: pm25 / wSum, used };
+}
+
+/** The estimate at a point from already split sensors, or null. */
+export function estimateFrom(p: Point, split: Split): Estimate | null {
+  let nearest: Estimate["nearest"] = null;
+  for (const s of split.measured) {
+    const d = distanceM(p, s);
+    if (!nearest || d < nearest.distanceM) nearest = { sensor: s, distanceM: d };
+  }
+  const fromSensors = idw(p, split.measured, RADIUS_M);
+  if (fromSensors) return { ...fromSensors, basis: "sensors", nearest };
+  const fromModel = idw(p, split.model, MODEL_RADIUS_M);
+  if (fromModel) return { ...fromModel, basis: "model", nearest };
+  return null;
+}
+
+/** The estimated AQI and PM2.5 at a point, or null with nothing in range. */
+export function estimateAt(p: Point, sensors: readonly Sensor[]): Estimate | null {
+  return estimateFrom(p, splitSensors(sensors));
 }
 
 // EPA AQI band edges and colours; values in between blend smoothly.
@@ -80,8 +115,9 @@ export function aqiBand(aqi: number) {
 }
 
 /**
- * RGBA pixels for a cols by rows grid over the city, north row first, for
- * drawing onto a canvas. Cells with no sensor in range stay transparent.
+ * RGBA pixels for a cols by rows grid over the map, north row first, for
+ * drawing onto a canvas. Cells with nothing in range stay transparent, and
+ * cells filled from the model are drawn fainter than those from sensors.
  * ``at(col, row)`` maps a cell to the point at its centre.
  */
 export function fieldPixels(
@@ -89,14 +125,12 @@ export function fieldPixels(
   rows: number,
   at: (col: number, row: number) => Point,
   sensors: readonly Sensor[],
-  skip: (p: Point) => boolean = () => false,
 ): Uint8ClampedArray<ArrayBuffer> {
   const px = new Uint8ClampedArray(cols * rows * 4);
+  const split = splitSensors(sensors);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const p = at(c, r);
-      if (skip(p)) continue;
-      const e = estimateAt(p, sensors);
+      const e = estimateFrom(at(c, r), split);
       if (!e) continue;
       const [red, green, blue] = aqiColor(e.aqi);
       const i = (r * cols + c) * 4;
@@ -104,7 +138,8 @@ export function fieldPixels(
       px[i + 1] = green;
       px[i + 2] = blue;
       // Cleaner air is drawn lighter so polluted areas stand out.
-      px[i + 3] = Math.round(255 * Math.min(0.7, 0.28 + e.aqi / 500));
+      const alpha = Math.min(0.6, 0.22 + e.aqi / 500);
+      px[i + 3] = Math.round(255 * (e.basis === "model" ? alpha * 0.55 : alpha));
     }
   }
   return px;

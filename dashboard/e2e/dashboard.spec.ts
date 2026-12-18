@@ -9,6 +9,8 @@ test("loads, connects and draws live sensors with no errors", async ({ page }) =
   const count = await page.locator("svg.map circle.sensor").count();
   expect(count).toBeGreaterThan(50);
   await expect(page.locator(".counts")).toContainText(`${count} sensors`);
+  // The test stack runs simulated sensors, and the page says so.
+  await expect(page.getByTestId("data-mode")).toHaveText("Simulated data");
   // Legend swatches get their colour from inline styles set by React; check
   // the CSP did not block them.
   const swatch = page.locator(".legend .swatch").first();
@@ -22,8 +24,8 @@ test("a resident report appears in the feed and on the map", async ({ page, requ
   await page.goto("/");
   await expect(page.getByRole("status")).toHaveText("Live");
   // Different places per browser so the two runs do not merge into one alert.
-  const lon = browserName === "chromium" ? 0.025 : 0.115;
-  await postReport(request, `Pollen everywhere near the park, sneezing nonstop (${browserName})`, 0.085, lon);
+  const lon = browserName === "chromium" ? 19.76 : 19.88;
+  await postReport(request, `Pollen everywhere near the park, sneezing nonstop (${browserName})`, 41.365, lon);
   const card = page.locator("ol.feed li", { hasText: `sneezing nonstop (${browserName})` });
   await expect(card).toBeVisible();
   await card.locator("button").first().click();
@@ -38,7 +40,7 @@ test("report text containing HTML is shown as text", async ({ page, request, bro
   await expect(page.getByRole("status")).toHaveText("Live");
   const marker = `xss-${browserName}-${Date.now()}`;
   const text = `Smoke from a bin fire <img src=x onerror="alert('${marker}')"> ${marker}`;
-  await postReport(request, text, 0.02, browserName === "chromium" ? 0.06 : 0.1);
+  await postReport(request, text, 41.3, browserName === "chromium" ? 19.8067 : 19.86);
   const card = page.locator("ol.feed li", { hasText: marker });
   await expect(card).toBeVisible();
   await expect(card.locator(".summary")).toContainText("<img src=x");
@@ -110,17 +112,17 @@ test("the map shows a pollution layer, finds places and probes points", async ({
     .toBeGreaterThan(1000);
 
   // Search a place and see the air there.
-  const search = page.getByRole("combobox", { name: "Search a place" });
-  await search.fill("church");
-  await page.getByRole("option", { name: /Church Square/ }).click();
-  const card = page.getByRole("region", { name: "Air at Church Square" });
+  const search = page.getByRole("combobox", { name: "Search a place in Tirana" });
+  await search.fill("skander");
+  await page.getByRole("option", { name: /^Skanderbeg Square/ }).click();
+  const card = page.getByRole("region", { name: "Air at Skanderbeg Square" });
   await expect(card).toBeVisible();
   await expect(card.getByTestId("place-aqi")).toHaveText(/^\d+$/);
   await expect(card).toContainText("simulated sensors");
   await expect(page.locator(".place-pin")).toHaveCount(1);
 
   // Click a point on the map.
-  await page.getByRole("button", { name: "Show the whole city" }).click();
+  await page.getByRole("button", { name: "Show all of Tirana" }).click();
   const map = page.locator("svg.map");
   const box = await map.boundingBox();
   if (!box) throw new Error("map not laid out");
@@ -137,5 +139,26 @@ test("the map shows a pollution layer, finds places and probes points", async ({
   if (!spot) throw new Error("no free spot on the map");
   await page.mouse.click(box.x + box.width * spot[0], box.y + box.height * spot[1]);
   await expect(page.getByRole("region", { name: "Air at Point on the map" })).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("place search asks the gateway only on Enter", async ({ page }) => {
+  const problems = watchPage(page);
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/v1/places")) asked.push(r.url());
+  });
+  await page.goto("/");
+  await expect(page.getByRole("status")).toHaveText("Live");
+  const search = page.getByRole("combobox", { name: "Search a place in Tirana" });
+  await search.fill("Pyramid");
+  await expect(page.getByRole("option", { name: /^Pyramid of Tirana/ })).toBeVisible();
+  expect(asked).toEqual([]);
+  // The test stack has no outside geocoder, so the gateway answers from its list.
+  await search.fill("Pyramid of");
+  await page.getByRole("option", { name: /Search OpenStreetMap/ }).click();
+  await expect(page.getByRole("option", { name: /^Pyramid of Tirana/ })).toBeVisible();
+  await expect(page.getByText(/only the built-in list/)).toBeVisible();
+  expect(asked).toHaveLength(1);
   expect(problems).toEqual([]);
 });

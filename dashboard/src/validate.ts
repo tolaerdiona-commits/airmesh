@@ -6,6 +6,8 @@ import {
   AQI_BANDS,
   CATEGORIES,
   CITY,
+  READING_KINDS,
+  READING_SOURCES,
   SEVERITIES,
   SOURCES,
   STATUSES,
@@ -34,24 +36,32 @@ const inCity = (lat: unknown, lon: unknown) =>
 
 export function parseSensor(v: unknown): Sensor | null {
   if (!isObj(v) || !isId(v.sensor) || !isTime(v.ts) || !inCity(v.lat, v.lon)) return null;
-  for (const k of ["pm25", "pm10", "no2", "o3"]) {
-    if (!isNum(v[k], 0, 10000)) return null;
+  if (!isNum(v.pm25, 0, 10000) || !isNum(v.pm10, 0, 10000)) return null;
+  for (const k of ["no2", "o3"]) {
+    if (v[k] !== undefined && !isNum(v[k], 0, 10000)) return null;
   }
   if (!isNum(v.aqi, 0, 500) || !Number.isInteger(v.aqi) || !oneOf(AQI_BANDS, v.category)) {
     return null;
   }
-  return {
+  // Older gateways send neither; their sensors were all simulated.
+  const source = v.source === undefined ? "simulated" : v.source;
+  const kind = v.kind === undefined ? "sensor" : v.kind;
+  if (!oneOf(READING_SOURCES, source) || !oneOf(READING_KINDS, kind)) return null;
+  const out: Sensor = {
     sensor: v.sensor,
     ts: v.ts,
     lat: v.lat as number,
     lon: v.lon as number,
-    pm25: v.pm25 as number,
-    pm10: v.pm10 as number,
-    no2: v.no2 as number,
-    o3: v.o3 as number,
+    pm25: v.pm25,
+    pm10: v.pm10,
     aqi: v.aqi,
     category: v.category,
+    source,
+    kind,
   };
+  if (typeof v.no2 === "number") out.no2 = v.no2;
+  if (typeof v.o3 === "number") out.o3 = v.o3;
+  return out;
 }
 
 export function parseAlert(v: unknown): Alert | null {

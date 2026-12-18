@@ -1,6 +1,7 @@
-# Static server for the built dashboard. __CONNECT_SRC__ is filled in at
-# image build time from VITE_GATEWAY_URL, so the CSP lets the page talk to
-# exactly one gateway.
+# Static server for the built dashboard. __CONNECT_SRC__ and __TILE_SRC__ are
+# filled in at image build time from VITE_GATEWAY_URL and VITE_TILE_URL, so
+# the CSP lets the page talk to exactly one gateway and load images from
+# exactly one map tile server.
 server_tokens off;
 
 server {
@@ -12,7 +13,7 @@ server {
     client_max_body_size 1k;
     if ($request_method !~ ^(GET|HEAD)$) { return 405; }
 
-    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src __CONNECT_SRC__; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:__TILE_SRC__; font-src 'self'; connect-src __CONNECT_SRC__; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "DENY" always;
     add_header Referrer-Policy "no-referrer" always;

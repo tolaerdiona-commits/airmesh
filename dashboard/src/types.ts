@@ -29,6 +29,16 @@ export const AQI_BANDS = [
 ] as const;
 export type AqiBand = (typeof AQI_BANDS)[number];
 
+// Where a reading comes from. "simulated" sensors are made up; the other
+// two are real public data for Tirana.
+export const READING_SOURCES = ["simulated", "sensor.community", "open-meteo"] as const;
+export type ReadingSource = (typeof READING_SOURCES)[number];
+
+// A "sensor" reading is a measurement at a point; a "model" reading is the
+// CAMS model's estimate for the area around a point (about 11 km cells).
+export const READING_KINDS = ["sensor", "model"] as const;
+export type ReadingKind = (typeof READING_KINDS)[number];
+
 export interface Sensor {
   sensor: string;
   ts: string;
@@ -36,10 +46,13 @@ export interface Sensor {
   lon: number;
   pm25: number;
   pm10: number;
-  no2: number;
-  o3: number;
+  /** Not measured by low-cost particle sensors. */
+  no2?: number;
+  o3?: number;
   aqi: number;
   category: AqiBand;
+  source: ReadingSource;
+  kind: ReadingKind;
 }
 
 export interface Alert {
@@ -65,5 +78,6 @@ export type ServerMessage =
   | { type: "sensors"; sensors: Sensor[] }
   | { type: "alert"; alert: Alert };
 
-// The synthetic city, matching the gateway's bounds.
-export const CITY = { minLat: 0.01, maxLat: 0.09, minLon: 0.01, maxLon: 0.13 } as const;
+// The service area over Tirana, matching the gateway's bounds
+// (internal/tirana in Go).
+export const CITY = { minLat: 41.29, maxLat: 41.37, minLon: 19.74, maxLon: 19.9 } as const;

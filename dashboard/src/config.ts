@@ -8,3 +8,14 @@ export function gatewayUrl(): string {
   }
   return u.origin;
 }
+
+/** The map tile server, from VITE_TILE_URL at build time, or null for no
+ * tiles. Tiles are fetched as {base}/{z}/{x}/{y}.png. */
+export function tileUrl(): string | null {
+  const v = import.meta.env.VITE_TILE_URL;
+  const raw = typeof v === "string" ? v : "https://tile.openstreetmap.org";
+  if (raw === "") return null;
+  const u = new URL(raw);
+  if (u.protocol !== "https:") throw new Error("VITE_TILE_URL must be an https URL");
+  return u.origin;
+}

@@ -1,7 +1,8 @@
-// A narrated walkthrough of the dashboard, recorded as a video. It posts
-// synthetic resident reports (fake text, fake places) and waits for real
-// sensor spikes from the load generator. Every sensor and place is in a
-// made-up city. Screenshots go next to the video.
+// A narrated walkthrough of the dashboard over Tirana, recorded as a video.
+// It posts synthetic resident reports (made-up text at real places) and
+// waits for sensor spikes. By default the sensors are simulated; with
+// DEMO_DATA=live they are real Sensor.Community and CAMS model data.
+// Screenshots go next to the video.
 import { expect, test, type Page } from "@playwright/test";
 import { postReport, watchPage } from "../e2e/helpers";
 
@@ -45,29 +46,37 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await page.goto("/");
   await expect(page.getByRole("status")).toHaveText("Live");
   await expect(page.locator("svg.map circle.sensor").first()).toBeVisible();
-  await caption(page, "AirMesh: 150 simulated air quality sensors streaming live over TLS 1.3");
-  await caption(page, "Each dot is a sensor, coloured by its PM2.5 air quality index");
+  const live = (await page.getByTestId("data-mode").textContent()) !== "Simulated data";
+  await caption(
+    page,
+    live
+      ? "AirMesh: live air quality for Tirana from Sensor.Community sensors and the CAMS model"
+      : "AirMesh over Tirana, here with 150 simulated sensors streaming live over TLS 1.3",
+  );
+  await caption(page, "Each dot is a sensor, coloured by its PM2.5 air quality index, on an OpenStreetMap map");
   await caption(page, "The shaded layer estimates the air between sensors, from those within 1.5 km");
   await shot(page, "01-live-map");
 
-  await caption(page, "A resident reports smoke near the old mill", 1500);
-  await postReport(request, "Thick black smoke from a fire behind the old mill", 0.05, 0.04);
+  await caption(page, "A resident reports smoke near the New Bazaar (a made-up report)", 1500);
+  await postReport(request, "Thick black smoke from a fire behind the bazaar", 41.3301, 19.8247);
   const smoke = page.locator("ol.feed li", { hasText: /smoke/i }).first();
   await expect(smoke).toBeVisible();
   await caption(page, "The AI service classifies the text offline and raises an alert");
 
   await caption(page, "A second resident reports the same fire in different words", 1500);
-  await postReport(request, "Smoke near the mill, smells like burning plastic", 0.051, 0.041);
+  await postReport(request, "Smoke near the New Bazaar, smells like burning plastic", 41.3308, 19.8254);
   await expect(smoke).toContainText("2 resident reports");
   await smoke.locator("button").first().click();
   await caption(page, "Both reports are merged into one alert, shown on the map");
   await shot(page, "02-merged-report");
 
-  await caption(page, "Search any place in the city to see the air there", 1500);
-  await page.getByRole("combobox", { name: "Search a place" }).pressSequentially("old mill", { delay: 90 });
+  await caption(page, "Search a place in Tirana to see the air there", 1500);
+  await page
+    .getByRole("combobox", { name: "Search a place in Tirana" })
+    .pressSequentially("skanderbeg", { delay: 90 });
   await page.waitForTimeout(600);
-  await page.getByRole("option", { name: /Old Mill/ }).click();
-  await expect(page.getByRole("region", { name: "Air at Old Mill" })).toBeVisible();
+  await page.getByRole("option", { name: /^Skanderbeg Square/ }).click();
+  await expect(page.getByRole("region", { name: "Air at Skanderbeg Square" })).toBeVisible();
   await caption(page, "The map zooms in, and the card shows the estimated AQI, the nearest sensor and nearby alerts", 5000);
   await shot(page, "03-place-search");
 
@@ -82,16 +91,16 @@ test("AirMesh walkthrough", async ({ page, request }) => {
   await page.waitForTimeout(500);
   await page.mouse.click(box.x + box.width * 0.62, box.y + box.height * 0.38);
   await expect(page.getByRole("region", { name: "Air at Point on the map" })).toBeVisible();
-  await caption(page, "Each point gets its own estimate, or a plain 'no estimate' when no sensor is near");
-  await page.getByRole("button", { name: "Show the whole city" }).click();
+  await caption(page, "Each point gets its own estimate, and the card says whether it comes from sensors or the model");
+  await page.getByRole("button", { name: "Show all of Tirana" }).click();
   await page.getByRole("button", { name: "Close" }).click();
 
-  await postReport(request, "Clouds of dust from the building site on the ridge road", 0.082, 0.118);
+  await postReport(request, "Clouds of dust from the building site by Farka Lake", 41.315, 19.86);
   await caption(page, "Reports are untrusted text: they can only ever be labelled, never obeyed");
 
   await caption(page, "Now watching for a pollution spike in the sensor data...", 1000);
   const spike = page
-    .locator("ol.feed li:not(.cleared)", { hasText: /sensor s-/, hasNotText: /resident report/ })
+    .locator("ol.feed li:not(.cleared)", { hasText: /sensor (s|sc)-/, hasNotText: /resident report/ })
     .first();
   await expect(spike).toBeVisible();
   await spike.locator("button").first().click();

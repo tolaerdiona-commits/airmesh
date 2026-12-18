@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "./App";
 import { alert, sensor } from "./fixtures";
 import { applyMessage, emptyState } from "./store";
@@ -22,7 +22,10 @@ describe("Dashboard", () => {
       <Dashboard state={stateWith([alert({ summary: evil })])} status="live" />,
     );
     expect(screen.getByText(evil, { exact: false })).toBeTruthy();
-    expect(container.querySelector("img")).toBeNull();
+    // The only images are the map tiles, never one from report text.
+    const imgs = [...container.querySelectorAll("img")];
+    expect(imgs.filter((i) => !i.closest(".map-tiles"))).toHaveLength(0);
+    expect(imgs.every((i) => i.src.startsWith("https://tile.openstreetmap.org/"))).toBe(true);
   });
 
   it("filters by category and minimum severity", () => {
@@ -77,50 +80,107 @@ describe("Map search", () => {
   it("shows the estimated air at a searched place", () => {
     const state = applyMessage(emptyState, {
       type: "snapshot",
-      sensors: [sensor({ sensor: "s-0042", lat: 0.05, lon: 0.041, aqi: 130, category: "unhealthy_sensitive" })],
+      sensors: [
+        sensor({
+          sensor: "sc-4242",
+          lat: 41.3281,
+          lon: 19.8195,
+          aqi: 130,
+          category: "unhealthy_sensitive",
+          source: "sensor.community",
+        }),
+      ],
       alerts: [],
     });
     render(<Dashboard state={state} status="live" />);
-    const box = screen.getByRole("combobox", { name: "Search a place" });
-    fireEvent.change(box, { target: { value: "old mi" } });
-    const option = screen.getByRole("option", { name: /Old Mill/ });
-    fireEvent.mouseDown(option);
+    const box = screen.getByRole("combobox", { name: "Search a place in Tirana" });
+    fireEvent.change(box, { target: { value: "skander" } });
+    fireEvent.mouseDown(screen.getByRole("option", { name: /Skanderbeg Square/ }));
 
-    const card = screen.getByRole("region", { name: "Air at Old Mill" });
+    const card = screen.getByRole("region", { name: "Air at Skanderbeg Square" });
     expect(within(card).getByTestId("place-aqi").textContent).toBe("130");
     expect(within(card).getByText(/Unhealthy for sensitive groups/)).toBeTruthy();
-    expect(within(card).getByText(/Nearest sensor s-0042/)).toBeTruthy();
+    expect(within(card).getByText(/Nearest sensor sc-4242 \(Sensor.Community\)/)).toBeTruthy();
+    expect(within(card).getByTestId("place-basis").textContent).toMatch(/^Estimated from 1 sensor within/);
     expect(document.querySelector(".place-pin")).not.toBeNull();
+    expect(screen.getByTestId("data-mode").textContent).toBe("Live data for Tirana");
 
     fireEvent.click(within(card).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("region", { name: "Air at Old Mill" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Air at Skanderbeg Square" })).toBeNull();
   });
 
   it("chooses the highlighted result with the keyboard", () => {
     render(<Dashboard state={stateWith()} status="live" />);
-    const box = screen.getByRole("combobox", { name: "Search a place" });
-    fireEvent.change(box, { target: { value: "harbour" } });
+    const box = screen.getByRole("combobox", { name: "Search a place in Tirana" });
+    fireEvent.change(box, { target: { value: "square" } });
     fireEvent.keyDown(box, { key: "ArrowDown" });
     const active = screen.getAllByRole("option").find((o) => o.getAttribute("aria-selected") === "true");
     fireEvent.keyDown(box, { key: "Enter" });
     const name = active?.firstChild?.textContent ?? "";
+    expect(name).toBe("Skanderbeg Square");
     expect(screen.getByRole("region", { name: `Air at ${name}` })).toBeTruthy();
   });
 
-  it("says plainly when no sensor is near enough to estimate", () => {
+  it("uses the model where no sensor is near, and says it is not a measurement", () => {
+    const state = applyMessage(emptyState, {
+      type: "snapshot",
+      sensors: [sensor({ sensor: "om-r1c2", lat: 41.33, lon: 19.84, aqi: 61, kind: "model", source: "open-meteo" })],
+      alerts: [],
+    });
+    render(<Dashboard state={state} status="live" />);
+    const box = screen.getByRole("combobox", { name: "Search a place in Tirana" });
+    fireEvent.change(box, { target: { value: "farka" } });
+    fireEvent.mouseDown(screen.getByRole("option", { name: /Farka Lake/ }));
+    const card = screen.getByRole("region", { name: "Air at Farka Lake" });
+    expect(within(card).getByTestId("place-aqi").textContent).toBe("61");
+    expect(within(card).getByTestId("place-basis").textContent).toMatch(/CAMS model.*not a measurement/);
+    expect(document.querySelectorAll("rect.model-point")).toHaveLength(1);
+    expect(document.querySelectorAll("circle.sensor")).toHaveLength(0);
+  });
+
+  it("says plainly when nothing is near enough to estimate", () => {
     render(<Dashboard state={emptyState} status="live" />);
-    const box = screen.getByRole("combobox", { name: "Search a place" });
-    fireEvent.change(box, { target: { value: "Ferry" } });
-    fireEvent.mouseDown(screen.getByRole("option", { name: /Ferry Terminal/ }));
+    const box = screen.getByRole("combobox", { name: "Search a place in Tirana" });
+    fireEvent.change(box, { target: { value: "Allias" } });
+    fireEvent.mouseDown(screen.getByRole("option", { name: /^Allias/ }));
     expect(screen.getByText(/no estimate/)).toBeTruthy();
   });
 
-  it("tells the user when nothing matches", () => {
-    render(<Dashboard state={emptyState} status="live" />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Search a place" }), {
-      target: { value: "Tirana" },
-    });
-    expect(screen.getByText("No place by that name in this city")).toBeTruthy();
+  it("searches OpenStreetMap through the gateway only when asked", async () => {
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        calls.push(url);
+        return new Response(
+          JSON.stringify({
+            online: true,
+            places: [{ name: "Rruga e Kavajës", kind: "road", lat: 41.3255, lon: 19.805, source: "openstreetmap" }],
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+    try {
+      render(<Dashboard state={emptyState} status="live" />);
+      const box = screen.getByRole("combobox", { name: "Search a place in Tirana" });
+      fireEvent.change(box, { target: { value: "Rruga e Kav" } });
+      expect(calls).toHaveLength(0); // typing never asks OpenStreetMap
+      expect(screen.getByRole("option", { name: /Search OpenStreetMap for “Rruga e Kav”/ })).toBeTruthy();
+      fireEvent.keyDown(box, { key: "Enter" });
+      expect(calls).toEqual(["http://localhost:8080/api/v1/places?q=Rruga%20e%20Kav"]);
+      fireEvent.mouseDown(await screen.findByRole("option", { name: /Rruga e Kavajës/ }));
+      const card = screen.getByRole("region", { name: "Air at Rruga e Kavajës" });
+      expect(within(card).getByText("Road in Tirana, from OpenStreetMap")).toBeTruthy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("says simulated data is simulated", () => {
+    render(<Dashboard state={stateWith()} status="live" />);
+    expect(screen.getByTestId("data-mode").textContent).toBe("Simulated data");
+    expect(screen.getByText(/Simulated sensors placed over Tirana, not real measurements/)).toBeTruthy();
   });
 
   it("turns the sensor dots off and on", () => {

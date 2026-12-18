@@ -1,4 +1,4 @@
-import type { AqiBand, Category, Severity } from "./types";
+import type { AqiBand, Category, ReadingSource, Severity } from "./types";
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   traffic: "Traffic",
@@ -33,3 +33,9 @@ export function timeAgo(iso: string, now: number): string {
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   return `${Math.floor(s / 3600)} h ago`;
 }
+
+export const SOURCE_LABEL: Record<ReadingSource, string> = {
+  simulated: "simulated",
+  "sensor.community": "Sensor.Community",
+  "open-meteo": "CAMS model via Open-Meteo",
+};

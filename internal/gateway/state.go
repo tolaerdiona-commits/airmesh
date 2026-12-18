@@ -16,10 +16,12 @@ type SensorView struct {
 	Lon      float64      `json:"lon"`
 	PM25     float64      `json:"pm25"`
 	PM10     float64      `json:"pm10"`
-	NO2      float64      `json:"no2"`
-	O3       float64      `json:"o3"`
+	NO2      *float64     `json:"no2,omitempty"`
+	O3       *float64     `json:"o3,omitempty"`
 	AQI      int          `json:"aqi"`
 	Category aqi.Category `json:"category"`
+	Source   string       `json:"source"`
+	Kind     string       `json:"kind"`
 }
 
 // state holds the latest sensor values and recent alerts in memory.
@@ -55,6 +57,7 @@ func (s *state) putReading(r *Reading) bool {
 	s.sensors[r.Sensor] = &SensorView{
 		Sensor: r.Sensor, TS: r.TS, Lat: r.Lat, Lon: r.Lon,
 		PM25: r.PM25, PM10: r.PM10, NO2: r.NO2, O3: r.O3, AQI: idx, Category: cat,
+		Source: r.Source, Kind: r.Kind,
 	}
 	s.dirty[r.Sensor] = struct{}{}
 	return true

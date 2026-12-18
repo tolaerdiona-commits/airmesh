@@ -19,7 +19,7 @@ import (
 	"github.com/tolaerdiona-commits/airmesh/internal/auth"
 	"github.com/tolaerdiona-commits/airmesh/internal/gateway"
 	"github.com/tolaerdiona-commits/airmesh/internal/metrics"
-	"github.com/tolaerdiona-commits/airmesh/internal/sim"
+	"github.com/tolaerdiona-commits/airmesh/internal/tirana"
 	"github.com/tolaerdiona-commits/airmesh/internal/tlsutil"
 	"github.com/tolaerdiona-commits/airmesh/pkg/client"
 )
@@ -68,8 +68,22 @@ func run() error {
 		return err
 	}
 	reg := metrics.NewRegistry()
+	bounds := gateway.Bounds{MinLat: tirana.MinLat, MaxLat: tirana.MaxLat, MinLon: tirana.MinLon, MaxLon: tirana.MaxLon}
+	// Place search adds OpenStreetMap results when a geocoder is set, for
+	// example https://nominatim.openstreetmap.org. Off when empty.
+	var geocoder *gateway.Nominatim
+	if u := strings.TrimSpace(os.Getenv("AIRMESH_GEOCODER_URL")); u != "" {
+		ua := strings.TrimSpace(os.Getenv("AIRMESH_USER_AGENT"))
+		if ua == "" {
+			ua = "AirMesh/0.12 (open-source air quality dashboard for Tirana)"
+		}
+		if geocoder, err = gateway.NewNominatim(u, bounds, ua); err != nil {
+			return err
+		}
+	}
 	gw, err := gateway.New(gateway.Config{
-		Bounds:         gateway.Bounds{MinLat: sim.MinLat, MaxLat: sim.MaxLat, MinLon: sim.MinLon, MaxLon: sim.MaxLon},
+		Bounds:         bounds,
+		Geocoder:       geocoder,
 		AllowedOrigins: origins,
 		SessionKey:     sessionKey,
 		Publish:        bc.Publish,

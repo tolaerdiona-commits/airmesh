@@ -12,7 +12,7 @@ import (
 // no control or formatting characters.
 func FuzzReportInput(f *testing.F) {
 	f.Add([]byte(goodReport))
-	f.Add([]byte(`{"text":"a` + "\u202e" + `b","lat":0.05,"lon":0.05}`))
+	f.Add([]byte(`{"text":"a` + "\u202e" + `b","lat":41.33,"lon":19.79}`))
 	f.Add([]byte(`{"text":"` + "\xff\xfe" + `","lat":1e309,"lon":-0}`))
 	f.Fuzz(func(t *testing.T, body []byte) {
 		var in ReportInput

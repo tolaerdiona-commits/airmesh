@@ -65,6 +65,11 @@ type Config struct {
 	MaxSensors     int           // default 5000
 	MaxAlerts      int           // default 200
 
+	// Geocoder, when set, adds OpenStreetMap results to place search.
+	Geocoder     *Nominatim
+	PlaceRateIP  float64 // place searches per second per IP (default 1/2)
+	PlaceBurstIP int     // default 5
+
 	Logger  *slog.Logger
 	Metrics *metrics.Registry
 	Now     func() time.Time
@@ -120,6 +125,8 @@ func (c *Config) withDefaults() error {
 	def(&c.SensorFlush, time.Second)
 	defI(&c.MaxSensors, 5000)
 	defI(&c.MaxAlerts, 200)
+	defF(&c.PlaceRateIP, 0.5)
+	defI(&c.PlaceBurstIP, 5)
 	if c.Logger == nil {
 		c.Logger = slog.New(slog.DiscardHandler)
 	}
@@ -167,6 +174,7 @@ type Gateway struct {
 	sessIP      *ratelimit.Keyed
 	repIP       *ratelimit.Keyed
 	repTok      *ratelimit.Keyed
+	placeIP     *ratelimit.Keyed
 	mux         *http.ServeMux
 }
 
@@ -195,6 +203,7 @@ func New(cfg Config) (*Gateway, error) {
 		sessIP:  ratelimit.NewKeyed(cfg.SessionRate, cfg.SessionBurst, 10*time.Minute, 100000),
 		repIP:   ratelimit.NewKeyed(cfg.ReportRateIP, cfg.ReportBurstIP, 10*time.Minute, 100000),
 		repTok:  ratelimit.NewKeyed(cfg.ReportRateToken, cfg.ReportBurstToken, 2*cfg.SessionTTL, 100000),
+		placeIP: ratelimit.NewKeyed(cfg.PlaceRateIP, cfg.PlaceBurstIP, 10*time.Minute, 100000),
 		mux:     http.NewServeMux(),
 	}
 	for _, o := range cfg.AllowedOrigins {
@@ -206,6 +215,7 @@ func New(cfg Config) (*Gateway, error) {
 	g.route("POST /api/v1/reports", "reports", g.handleReport)
 	g.route("GET /api/v1/sensors", "sensors", g.handleSensors)
 	g.route("GET /api/v1/alerts", "alerts", g.handleAlerts)
+	g.route("GET /api/v1/places", "places", g.handlePlaces)
 	g.route("GET /healthz", "healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})

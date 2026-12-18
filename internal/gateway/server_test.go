@@ -22,7 +22,7 @@ import (
 
 var (
 	testSessionKey = bytes.Repeat([]byte("s"), 32) // test-only-key
-	testBounds     = Bounds{MinLat: 0.01, MaxLat: 0.09, MinLon: 0.01, MaxLon: 0.13}
+	testBounds     = Bounds{MinLat: 41.29, MaxLat: 41.37, MinLon: 19.74, MaxLon: 19.90}
 	allowedOrigin  = "http://localhost:5173"
 	testNow        = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 )
@@ -85,7 +85,7 @@ func newTestGW(t *testing.T, mod func(*Config)) *testGW {
 	cfg := Config{
 		Bounds: testBounds, AllowedOrigins: []string{allowedOrigin},
 		SessionKey: testSessionKey, Publish: fb.publish, Now: ck.now,
-		SessionBurst: 100, ReportBurstIP: 100, ReportBurstToken: 100,
+		SessionBurst: 100, ReportBurstIP: 100, ReportBurstToken: 100, PlaceBurstIP: 100,
 	}
 	if mod != nil {
 		mod(&cfg)
@@ -137,7 +137,7 @@ func (g *testGW) report(t *testing.T, tok, body string) (*http.Response, string)
 	})
 }
 
-const goodReport = `{"text":"Thick smoke from the warehouse fire on the north road","lat":0.05,"lon":0.07}`
+const goodReport = `{"text":"Thick smoke from the warehouse fire on the north road","lat":41.33,"lon":19.82}`
 
 func TestReportHappyPath(t *testing.T) {
 	g := newTestGW(t, nil)
@@ -155,7 +155,7 @@ func TestReportHappyPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	claims, _ := auth.Verify(testSessionKey, tok, g.clock.now())
-	if rep.Reporter != claims.Subject || !strings.HasPrefix(rep.ID, "r-") || rep.Lat != 0.05 {
+	if rep.Reporter != claims.Subject || !strings.HasPrefix(rep.ID, "r-") || rep.Lat != 41.33 {
 		t.Fatalf("report %+v", rep)
 	}
 	if strings.Contains(string(msgs[0].payload), "127.0.0.1") {
@@ -200,17 +200,17 @@ func TestReportValidation(t *testing.T) {
 		code int
 	}{
 		{"not json", `text=hi`, 400},
-		{"unknown field", `{"text":"smoke here","lat":0.05,"lon":0.05,"admin":true}`, 400},
+		{"unknown field", `{"text":"smoke here","lat":41.33,"lon":19.79,"admin":true}`, 400},
 		{"trailing", goodReport + `{}`, 400},
-		{"wrong type", `{"text":"smoke here","lat":"0.05","lon":0.05}`, 400},
-		{"too short", `{"text":"  a ","lat":0.05,"lon":0.05}`, 422},
-		{"too long", `{"text":"` + long + `","lat":0.05,"lon":0.05}`, 422},
-		{"body over 4 KB", `{"text":"` + strings.Repeat("a", 5000) + `","lat":0.05,"lon":0.05}`, 413},
-		{"control char", `{"text":"smoke\u0007here","lat":0.05,"lon":0.05}`, 422},
-		{"zero width", `{"text":"smoke` + "\u200b" + `here","lat":0.05,"lon":0.05}`, 422},
-		{"bidi override", `{"text":"smoke` + "\u202e" + `here","lat":0.05,"lon":0.05}`, 422},
-		{"invalid utf8", "{\"text\":\"smoke \xff here\",\"lat\":0.05,\"lon\":0.05}", 422},
-		{"outside area", `{"text":"smoke here","lat":41.3,"lon":19.8}`, 422},
+		{"wrong type", `{"text":"smoke here","lat":"0.05","lon":19.79}`, 400},
+		{"too short", `{"text":"  a ","lat":41.33,"lon":19.79}`, 422},
+		{"too long", `{"text":"` + long + `","lat":41.33,"lon":19.79}`, 422},
+		{"body over 4 KB", `{"text":"` + strings.Repeat("a", 5000) + `","lat":41.33,"lon":19.79}`, 413},
+		{"control char", `{"text":"smoke\u0007here","lat":41.33,"lon":19.79}`, 422},
+		{"zero width", `{"text":"smoke` + "\u200b" + `here","lat":41.33,"lon":19.79}`, 422},
+		{"bidi override", `{"text":"smoke` + "\u202e" + `here","lat":41.33,"lon":19.79}`, 422},
+		{"invalid utf8", "{\"text\":\"smoke \xff here\",\"lat\":41.33,\"lon\":19.79}", 422},
+		{"outside area (Durrës)", `{"text":"smoke here","lat":41.32,"lon":19.45}`, 422},
 		{"missing location", `{"text":"smoke here"}`, 422},
 	}
 	for _, tc := range cases {
@@ -225,11 +225,11 @@ func TestReportValidation(t *testing.T) {
 	if resp.StatusCode != http.StatusUnsupportedMediaType {
 		t.Errorf("content type: got %d", resp.StatusCode)
 	}
-	resp, _ = g.report(t, tok, `{"text":"`+strings.Repeat("x", 499)+`","lat":0.05,"lon":0.05}`)
+	resp, _ = g.report(t, tok, `{"text":"`+strings.Repeat("x", 499)+`","lat":41.33,"lon":19.79}`)
 	if resp.StatusCode != http.StatusAccepted {
 		t.Errorf("499 chars: got %d", resp.StatusCode)
 	}
-	resp, _ = g.report(t, tok, `{"text":"Dym i dendur pranë urës, sytë më djegin 😷","lat":0.05,"lon":0.05}`)
+	resp, _ = g.report(t, tok, `{"text":"Dym i dendur pranë urës, sytë më djegin 😷","lat":41.33,"lon":19.79}`)
 	if resp.StatusCode != http.StatusAccepted {
 		t.Errorf("non-ASCII text: got %d", resp.StatusCode)
 	}
@@ -339,13 +339,13 @@ func TestBadOriginConfig(t *testing.T) {
 
 func reading(sensor string, ts time.Time, pm25 float64) client.Message {
 	return client.Message{Topic: TopicReadings, Payload: []byte(fmt.Sprintf(
-		`{"id":"%s-1","sensor":"%s","ts":%q,"lat":0.05,"lon":0.05,"pm25":%g,"pm10":20,"no2":10,"o3":30}`,
+		`{"id":"%s-1","sensor":"%s","ts":%q,"lat":41.33,"lon":19.79,"pm25":%g,"pm10":20,"no2":10,"o3":30}`,
 		sensor, sensor, ts.Format(time.RFC3339Nano), pm25))}
 }
 
 func alert(id string, updated time.Time, title string) client.Message {
 	a := Alert{
-		ID: id, Created: updated.Add(-time.Minute), Updated: updated, Lat: 0.05, Lon: 0.05,
+		ID: id, Created: updated.Add(-time.Minute), Updated: updated, Lat: 41.33, Lon: 19.79,
 		Category: "smoke", Severity: "high", Source: "mixed", AQI: 160, Title: title,
 		Summary: "Several residents report smoke; sensor s-0001 shows PM2.5 at 70.", Reports: 3, Sensors: []string{"s-0001"},
 	}
@@ -361,9 +361,13 @@ func TestEventsIntoState(t *testing.T) {
 	}
 	_ = g.HandleReading(ctx, reading("s-0001", t0.Add(-time.Second), 5)) // older: ignored
 	bad := []string{
-		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":0.05,"lon":0.05,"pm25":-1,"pm10":1,"no2":1,"o3":1}`,
-		`{"id":"x","sensor":"S 1","ts":"2026-03-01T12:00:00Z","lat":0.05,"lon":0.05,"pm25":1,"pm10":1,"no2":1,"o3":1}`,
-		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":50,"lon":0.05,"pm25":1,"pm10":1,"no2":1,"o3":1}`,
+		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":41.33,"lon":19.79,"pm25":-1,"pm10":1,"no2":1,"o3":1}`,
+		`{"id":"x","sensor":"S 1","ts":"2026-03-01T12:00:00Z","lat":41.33,"lon":19.79,"pm25":1,"pm10":1,"no2":1,"o3":1}`,
+		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":50,"lon":19.79,"pm25":1,"pm10":1,"no2":1,"o3":1}`,
+		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":0.05,"lon":0.07,"pm25":1,"pm10":1,"no2":1,"o3":1}`,
+		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":41.33,"lon":19.79,"pm25":1,"pm10":1,"source":"somewhere"}`,
+		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":41.33,"lon":19.79,"pm25":1,"pm10":1,"kind":"guess"}`,
+		`{"id":"x","sensor":"s-1","ts":"2026-03-01T12:00:00Z","lat":41.33,"lon":19.79,"pm25":1,"pm10":1,"no2":-3}`,
 		`not json`,
 	}
 	for _, p := range bad {
@@ -376,6 +380,9 @@ func TestEventsIntoState(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &sv)
 	if len(sv.Sensors) != 1 || sv.Sensors[0].PM25 != 40 || sv.Sensors[0].AQI != 112 || sv.Sensors[0].Category != "unhealthy_sensitive" {
 		t.Fatalf("sensors %+v", sv.Sensors)
+	}
+	if sv.Sensors[0].Source != "simulated" || sv.Sensors[0].Kind != "sensor" {
+		t.Fatalf("a reading without a source must count as simulated: %+v", sv.Sensors[0])
 	}
 
 	for i := 0; i < 5; i++ {
@@ -538,5 +545,24 @@ func waitUntil(t *testing.T, what string, cond func() bool) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestRealReadingWithoutGases(t *testing.T) {
+	g := newTestGW(t, nil)
+	p := `{"id":"sc-123-1","sensor":"sc-123","ts":"2026-03-01T12:00:00Z","lat":41.33,"lon":19.81,` +
+		`"pm25":12.5,"pm10":20,"source":"sensor.community","kind":"sensor"}`
+	if err := g.HandleReading(t.Context(), client.Message{Payload: []byte(p)}); err != nil {
+		t.Fatal(err)
+	}
+	m := `{"id":"om-r1c2-1","sensor":"om-r1c2","ts":"2026-03-01T12:00:00Z","lat":41.31,"lon":19.85,` +
+		`"pm25":8,"pm10":14,"no2":11,"o3":40,"source":"open-meteo","kind":"model"}`
+	if err := g.HandleReading(t.Context(), client.Message{Payload: []byte(m)}); err != nil {
+		t.Fatal(err)
+	}
+	_, body := g.do(t, "GET", "/api/v1/sensors", "", nil)
+	if strings.Contains(body, `"no2":0`) || !strings.Contains(body, `"source":"sensor.community"`) ||
+		!strings.Contains(body, `"kind":"model"`) {
+		t.Fatalf("sensors body %s", body)
 	}
 }

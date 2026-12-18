@@ -1,7 +1,7 @@
-// Package sim generates synthetic air-quality sensor readings. All sensors,
-// values and coordinates are made up. Coordinates fall inside a small box
-// next to 0°N 0°E in the Gulf of Guinea, so they cannot be mistaken for a
-// real city.
+// Package sim generates synthetic air-quality sensor readings for the
+// simulated mode. The sensors and their values are made up; they are placed
+// over the Tirana service area and every reading is marked with the source
+// "simulated", so the dashboard can say plainly that they are not real.
 package sim
 
 import (
@@ -11,14 +11,24 @@ import (
 	"math/rand/v2"
 	"sync"
 	"time"
+
+	"github.com/tolaerdiona-commits/airmesh/internal/tirana"
 )
 
-// City bounds (degrees). About 9 km by 13 km of open sea.
+// Area the simulated sensors are spread over: the Tirana service area.
 const (
-	MinLat = 0.010 // southern edge
-	MaxLat = 0.090 // northern edge
-	MinLon = 0.010 // western edge
-	MaxLon = 0.130 // eastern edge
+	MinLat = tirana.MinLat
+	MaxLat = tirana.MaxLat
+	MinLon = tirana.MinLon
+	MaxLon = tirana.MaxLon
+)
+
+// Reading sources and kinds. A "sensor" reading is a measurement at a point;
+// a "model" reading is a modelled value for the area around a point.
+const (
+	SourceSimulated = "simulated"
+	KindSensor      = "sensor"
+	KindModel       = "model"
 )
 
 // Reading is one sensor sample. Concentrations are in µg/m³.
@@ -32,6 +42,8 @@ type Reading struct {
 	PM10   float64   `json:"pm10"`
 	NO2    float64   `json:"no2"`
 	O3     float64   `json:"o3"`
+	Source string    `json:"source"`
+	Kind   string    `json:"kind"`
 }
 
 // Sensor is a simulated station. Its methods are safe for concurrent use.
@@ -95,6 +107,7 @@ func (s *Sensor) Next(now time.Time) Reading {
 		Lat: s.Lat, Lon: s.Lon,
 		PM25: round(math.Max(0, pm25), 1), PM10: round(math.Max(0, pm10), 1),
 		NO2: round(math.Max(0, s.base[2]*traffic*noise()), 1), O3: round(math.Max(0, s.base[3]*sun*noise()), 1),
+		Source: SourceSimulated, Kind: KindSensor,
 	}
 }
 

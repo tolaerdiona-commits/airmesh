@@ -22,7 +22,7 @@ func TestReadingsAndSpike(t *testing.T) {
 	s := NewSensors(1, 1)[0]
 	now := time.Date(2026, 1, 1, 3, 0, 0, 0, time.UTC)
 	r := s.Next(now)
-	if r.PM25 <= 0 || r.PM25 > 40 || r.Sensor != "s-0000" || r.ID != "s-0000-1" {
+	if r.PM25 <= 0 || r.PM25 > 40 || r.Sensor != "s-0000" || r.ID != "s-0000-1" || r.Source != "simulated" || r.Kind != "sensor" {
 		t.Fatalf("unexpected baseline reading %+v", r)
 	}
 	s.StartSpike(150, 2)

@@ -119,7 +119,8 @@ func (in *ReportInput) Validate(b Bounds) error {
 
 var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
 
-// Reading is a sensor sample received from the broker.
+// Reading is a sensor sample received from the broker. NO2 and O3 are
+// optional because low-cost particle sensors do not measure them.
 type Reading struct {
 	ID     string    `json:"id"`
 	Sensor string    `json:"sensor"`
@@ -128,11 +129,19 @@ type Reading struct {
 	Lon    float64   `json:"lon"`
 	PM25   float64   `json:"pm25"`
 	PM10   float64   `json:"pm10"`
-	NO2    float64   `json:"no2"`
-	O3     float64   `json:"o3"`
+	NO2    *float64  `json:"no2,omitempty"`
+	O3     *float64  `json:"o3,omitempty"`
+	Source string    `json:"source,omitempty"` // empty means "simulated"
+	Kind   string    `json:"kind,omitempty"`   // empty means "sensor"
 }
 
 const maxConcentration = 10000 // µg/m³; anything above is a broken sensor
+
+// Where readings may come from, and what they are.
+var (
+	readingSources = map[string]bool{"simulated": true, "sensor.community": true, "open-meteo": true}
+	readingKinds   = map[string]bool{"sensor": true, "model": true}
+)
 
 func (r *Reading) validate(b Bounds) error {
 	if !idRe.MatchString(r.ID) || !idRe.MatchString(r.Sensor) {
@@ -141,8 +150,20 @@ func (r *Reading) validate(b Bounds) error {
 	if r.TS.IsZero() || !b.Contains(r.Lat, r.Lon) {
 		return invalid("bad time or location")
 	}
-	for _, v := range []float64{r.PM25, r.PM10, r.NO2, r.O3} {
-		if !finite(v) || v < 0 || v > maxConcentration {
+	if r.Source == "" {
+		r.Source = "simulated"
+	}
+	if r.Kind == "" {
+		r.Kind = "sensor"
+	}
+	if !readingSources[r.Source] || !readingKinds[r.Kind] {
+		return invalid("bad source or kind")
+	}
+	for _, v := range []*float64{&r.PM25, &r.PM10, r.NO2, r.O3} {
+		if v == nil {
+			continue
+		}
+		if !finite(*v) || *v < 0 || *v > maxConcentration {
 			return invalid("bad concentration")
 		}
 	}

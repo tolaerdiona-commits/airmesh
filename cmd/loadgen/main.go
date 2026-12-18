@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/tolaerdiona-commits/airmesh/internal/netcheck"
 	"github.com/tolaerdiona-commits/airmesh/internal/sim"
 	"github.com/tolaerdiona-commits/airmesh/internal/tlsutil"
 	"github.com/tolaerdiona-commits/airmesh/pkg/client"
@@ -301,31 +302,5 @@ func round(v float64) float64 { return float64(int64(v*100+0.5)) / 100 }
 // networks (which include the Docker network), so the load generator cannot
 // be pointed at someone else's server.
 func checkLocalTarget(addr string, lookup func(context.Context, string) ([]net.IPAddr, error)) error {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return fmt.Errorf("bad -addr %q: %w", addr, err)
-	}
-	var ips []net.IP
-	if ip := net.ParseIP(host); ip != nil {
-		ips = []net.IP{ip}
-	} else {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		addrs, err := lookup(ctx, host)
-		if err != nil {
-			return fmt.Errorf("resolve %s: %w", host, err)
-		}
-		for _, a := range addrs {
-			ips = append(ips, a.IP)
-		}
-	}
-	if len(ips) == 0 {
-		return fmt.Errorf("resolve %s: no addresses", host)
-	}
-	for _, ip := range ips {
-		if !ip.IsLoopback() && !ip.IsPrivate() {
-			return fmt.Errorf("refusing %s: %s is not a loopback or private address", host, ip)
-		}
-	}
-	return nil
+	return netcheck.LocalTarget(addr, lookup)
 }

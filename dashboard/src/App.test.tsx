@@ -191,3 +191,42 @@ describe("Map search", () => {
     expect(document.querySelectorAll("circle.sensor")).toHaveLength(1);
   });
 });
+
+describe("Air right now", () => {
+  it("shows the middle AQI of the measuring sensors with plain advice", () => {
+    const state = applyMessage(emptyState, {
+      type: "snapshot",
+      sensors: [
+        sensor({ sensor: "sc-1", aqi: 40, category: "good", source: "sensor.community" }),
+        sensor({ sensor: "sc-2", aqi: 45, category: "good", source: "sensor.community" }),
+        sensor({ sensor: "sc-3", aqi: 160, category: "unhealthy", source: "sensor.community" }),
+        sensor({ sensor: "om-r0c0", aqi: 300, category: "very_unhealthy", source: "open-meteo", kind: "model" }),
+      ],
+      alerts: [],
+    });
+    render(<Dashboard state={state} status="live" />);
+    const box = screen.getByRole("region", { name: "Air in Tirana now" });
+    expect(within(box).getByTestId("city-aqi").textContent).toBe("45");
+    expect(within(box).getByText("Good")).toBeTruthy();
+    expect(within(box).getByText("A good day to be outside.")).toBeTruthy();
+    expect(within(box).getByText(/Middle value of 3 sensors/)).toBeTruthy();
+  });
+
+  it("falls back to the model, says so, and waits when there is nothing", () => {
+    const state = applyMessage(emptyState, {
+      type: "snapshot",
+      sensors: [sensor({ sensor: "om-r0c0", aqi: 80, category: "moderate", source: "open-meteo", kind: "model" })],
+      alerts: [],
+    });
+    const { unmount } = render(<Dashboard state={state} status="live" />);
+    expect(screen.getByText(/From the CAMS model, as no sensor is reporting/)).toBeTruthy();
+    unmount();
+    render(<Dashboard state={emptyState} status="live" />);
+    expect(screen.getByText("Waiting for the first readings…")).toBeTruthy();
+  });
+
+  it("calls simulated sensors simulated", () => {
+    render(<Dashboard state={stateWith()} status="live" />);
+    expect(screen.getByText(/Middle value of 1 simulated sensor\./)).toBeTruthy();
+  });
+});

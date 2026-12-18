@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AirNow } from "./components/AirNow";
 import { AlertFeed } from "./components/AlertFeed";
 import { Filters, allCategories, type FilterState } from "./components/Filters";
 import { Legend } from "./components/Legend";
@@ -51,24 +52,35 @@ export function Dashboard({ state, status }: { state: LiveState; status: Status 
   return (
     <div className="app">
       <header>
-        <h1>AirMesh</h1>
-        <span className={`data-mode mode-${mode.key}`} data-testid="data-mode">
-          {mode.label}
-        </span>
-        <span className="counts">
-          {measured} {measured === 1 ? "sensor" : "sensors"}, {alerts.length} alerts shown
-        </span>
-        <StatusIndicator status={status} />
+        <div className="brand">
+          <svg className="logo" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="15" className="logo-bg" />
+            <path d="M7 13h12a3 3 0 1 0-3-3M7 18h16a3 3 0 1 1-3 3M7 23h8" className="logo-wind" />
+          </svg>
+          <div>
+            <h1>AirMesh</h1>
+            <p className="tagline">Air quality in Tirana</p>
+          </div>
+        </div>
+        <div className="header-meta">
+          <span className={`data-mode mode-${mode.key}`} data-testid="data-mode">
+            {mode.label}
+          </span>
+          <span className="counts">
+            {measured} {measured === 1 ? "sensor" : "sensors"}, {alerts.length} alerts shown
+          </span>
+          <StatusIndicator status={status} />
+        </div>
       </header>
       <main>
         <section className="map-panel" aria-label="Map">
           <div className="map-toolbar">
             <PlaceSearch onChoose={choosePlace} />
-            <label>
+            <label className="toggle">
               <input type="checkbox" checked={showLayer} onChange={(e) => setShowLayer(e.target.checked)} />
               Pollution layer
             </label>
-            <label>
+            <label className="toggle">
               <input
                 type="checkbox"
                 checked={showSensors}
@@ -91,10 +103,14 @@ export function Dashboard({ state, status }: { state: LiveState; status: Status 
           />
           <Legend />
           <p className="map-hint">
-            Drag to move, scroll or use the buttons to zoom, and click anywhere to see the air there.
+            <span className="hint-mouse">
+              Drag to move, scroll or use the buttons to zoom, and click anywhere to see the air there.
+            </span>
+            <span className="hint-touch">Drag to move, pinch to zoom, and tap anywhere to see the air there.</span>
           </p>
         </section>
         <aside>
+          <AirNow sensors={sensors} />
           {place && (
             <PlaceCard
               place={place}

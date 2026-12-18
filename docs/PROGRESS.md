@@ -225,3 +225,15 @@
 - Demo re-recorded on 2026-12-18 in simulated mode: 80 seconds, passed in
   Chromium with no console errors. The screenshots have no map tiles for the
   same network reason.
+
+## Friendlier design for PC and phone (2026-12-18)
+
+- New teal and sky colours, a header with the logo and data label, rounded
+  panels, filter chips, and an "Air in Tirana now" card with the middle AQI of
+  measured sensors and plain advice for that level.
+- Touch: bigger controls on touch screens, pinch to zoom on the map, and a
+  stacked layout under 900 px that never scrolls sideways. Dark mode follows
+  the system setting.
+- Demo now also records a phone tour (Pixel 7 size, touch).
+- Tests: 77 dashboard unit tests; 21 stack checks and 14 browser tests pass;
+  demo recorded.

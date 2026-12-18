@@ -22,9 +22,9 @@ synthetic. No personal data is used anywhere.
 
 `./scripts/record-demo.sh` starts the stack, posts a few synthetic resident
 reports, waits for sensor spikes and records an 80-second narrated
-walkthrough in Chromium. It uses the simulated sensors by default, because
+walkthrough in Chromium, plus a short tour on a phone-sized touch screen. It uses the simulated sensors by default, because
 real air rarely spikes on cue; `DEMO_DATA=live` records the live data. The video (WebM, plus MP4 and GIF if `ffmpeg` is
-installed) and five screenshots go to `demo-out/`, which is not committed.
+installed) and seven screenshots go to `demo-out/`, which is not committed.
 
 These screenshots show the simulated mode, recorded on a build machine that
 could not reach OpenStreetMap, so the map tiles under the layers are missing.
@@ -38,6 +38,14 @@ With internet access the same view sits on an OpenStreetMap map of Tirana.
 | Search a place to see its estimated AQI, nearest sensor and nearby alerts | A spike across several sensors becomes one alert |
 | ![A recovered alert marked cleared](docs/img/05-cleared.png) | |
 | Recovered alerts are cleared and hidden unless asked | |
+
+On a phone the panels stack, the controls grow for touch, and the map pans
+with a finger and zooms with a pinch.
+
+| | |
+|---|---|
+| <img src="docs/img/06-phone-map.png" alt="AirMesh on a phone: the map of Tirana" width="280"> | <img src="docs/img/07-phone-place.png" alt="AirMesh on a phone: a place found by search" width="280"> |
+| The map and legend on a phone | A searched place pinned, with the air in Tirana now below |
 
 For a quicker look without a video, `./scripts/demo.sh` posts the same kind
 of reports and prints the alerts in the terminal.
@@ -79,7 +87,7 @@ flowchart LR
 | `cmd/feeder` | Go | Reads real Tirana data every few minutes from Sensor.Community (sensors) and Open-Meteo (CAMS model), marks each reading with its source, publishes it once |
 | `cmd/gateway` | Go | Anonymous resident sessions, report intake, sensor and alert REST endpoints, place search (built-in list plus OpenStreetMap, rate limited and cached), WebSocket live stream, CORS allowlist and origin check |
 | `services/ai` | Python | Classifies report text (traffic, industrial, smoke, dust, odour, pollen, other) and severity offline, detects sensor spikes from EPA AQI, merges nearby reports and the sensors in one spike into one incident, marks sensor-only alerts cleared once readings recover, publishes alerts |
-| `dashboard` | TypeScript, React | OpenStreetMap map of Tirana with zoom and pan, a pollution layer estimated from sensors (and from the model where no sensor is near), place search and click-anywhere air estimates, alert feed, filters (cleared alerts hidden by default), live or simulated label, connection status |
+| `dashboard` | TypeScript, React | OpenStreetMap map of Tirana with zoom and pan, a pollution layer estimated from sensors (and from the model where no sensor is near), place search and click-anywhere air estimates, an "air in Tirana now" summary with plain advice, alert feed, filters (cleared alerts hidden by default), live or simulated label, connection status; works with mouse or touch, in light or dark mode |
 | `pkg/client` | Go | AMP client library with reconnect, resend of unacknowledged publishes and subscription resume |
 | `cmd/loadgen` | Go | Simulated sensors over Tirana (simulated mode) and load generator; reports throughput and latency |
 | `cmd/certgen`, `cmd/tokengen` | Go | Dev certificates and short-lived role tokens, created at startup |
@@ -218,7 +226,7 @@ What the tests cover:
   readings without NO2 and O3, model values never raising alerts), HTTP API
   limits, the optional local model against a fake server, and an
   integration test that runs the real broker and gateway.
-- **Dashboard (74 unit tests, 7 browser tests in two browsers):** message
+- **Dashboard (77 unit tests, 7 browser tests in two browsers):** message
   validation, state, reconnect timing, filters, the map projection and tiles,
   the model fallback, place search (OpenStreetMap asked only on Enter) and
   the UI, including report text containing HTML staying text; in real

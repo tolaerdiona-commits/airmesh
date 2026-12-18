@@ -213,13 +213,44 @@ export function MapView({
     return () => el.removeEventListener("wheel", onWheel);
   }, [onView]);
 
+  // Pointers currently down, for drag (one) and pinch zoom (two).
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ dist: number; midX: number; midY: number; view: View } | null>(null);
+
+  const pinchState = () => {
+    const [a, b] = [...pointers.current.values()];
+    if (!a || !b) return null;
+    return { dist: Math.hypot(b.x - a.x, b.y - a.y), midX: (a.x + b.x) / 2, midY: (a.y + b.y) / 2 };
+  };
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    drag.current = { x: e.clientX, y: e.clientY, view, moved: false };
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.current.size === 2) {
+      // A second finger: switch from dragging to pinching.
+      const p = pinchState();
+      drag.current = null;
+      if (p && p.dist > 0) pinch.current = { ...p, view };
+      frame.current?.setPointerCapture?.(e.pointerId);
+      return;
+    }
+    if (pointers.current.size === 1) drag.current = { x: e.clientX, y: e.clientY, view, moved: false };
   };
   const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
     const el = frame.current;
+    if (pointers.current.has(e.pointerId)) pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pz = pinch.current;
+    if (pz && el) {
+      const p = pinchState();
+      const r = el.getBoundingClientRect();
+      if (!p || r.width === 0 || r.height === 0) return;
+      const fx = (p.midX - r.left) / r.width;
+      const fy = (p.midY - r.top) / r.height;
+      const zoomed = zoomAt(pz.view, pz.view.k * (p.dist / pz.dist), (pz.midX - r.left) / r.width, (pz.midY - r.top) / r.height);
+      onView(clamp({ k: zoomed.k, x: zoomed.x + fx - (pz.midX - r.left) / r.width, y: zoomed.y + fy - (pz.midY - r.top) / r.height }));
+      return;
+    }
+    const d = drag.current;
     if (!d || !el) return;
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
@@ -233,7 +264,19 @@ export function MapView({
     if (r.width === 0 || r.height === 0) return;
     onView(clamp({ k: d.view.k, x: d.view.x + dx / r.width, y: d.view.y + dy / r.height }));
   };
+  const endPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId);
+    if (pinch.current) {
+      // After a pinch, wait for every finger to lift; never probe.
+      if (pointers.current.size === 0) pinch.current = null;
+      drag.current = null;
+      setDragging(false);
+      return false;
+    }
+    return true;
+  };
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!endPointer(e)) return;
     const d = drag.current;
     drag.current = null;
     setDragging(false);
@@ -258,7 +301,8 @@ export function MapView({
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => {
+        onPointerCancel={(e) => {
+          endPointer(e);
           drag.current = null;
           setDragging(false);
         }}

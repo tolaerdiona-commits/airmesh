@@ -57,7 +57,7 @@ the system is safe to run on the open internet.
 - **Gateway:** bodies over 4 KB are refused, JSON is decoded strictly
   (unknown fields and trailing data refused), report text must be 3 to 500
   characters with no control, zero-width or bidi characters, and locations
-  must be inside the synthetic city. Sessions and reports are rate limited
+  must be inside the Tirana service area. Sessions and reports are rate limited
   per IP and per token.
 - **AI service:** its HTTP API takes only `{"text"}` up to 500 characters,
   with a 4 KB body limit enforced while reading. Messages from the broker
@@ -66,10 +66,12 @@ the system is safe to run on the open internet.
 - **Dashboard:** every message from the gateway is validated again in the
   browser. Report text is only rendered as React text; ESLint forbids
   `dangerouslySetInnerHTML`, `innerHTML` and `outerHTML`, and a test checks
-  that HTML in a report stays text. The place search runs in the browser
-  over the city's fixed list of places; the query is capped at 60
-  characters, never sent anywhere and only rendered as text. The map uses no
-  tiles or outside services, so the CSP still allows no other host.
+  that HTML in a report stays text. Place search matches a built-in list
+  while typing; only on Enter is the query (capped at 60 characters) sent
+  to the gateway, which may pass it to Nominatim. Results are validated in
+  the gateway and again in the browser and rendered only as text. The only
+  outside host the page may load from is the map tile server, and only for
+  images (`img-src`).
 
 ## Report text is untrusted
 
@@ -117,8 +119,16 @@ default. When on:
   Linux capabilities dropped and `no-new-privileges`. The Go services use a
   distroless image with no shell. Base images are pinned by digest. No
   secret is built into an image.
-- The load generator refuses targets outside loopback and private address
-  ranges. The `probe` health check only accepts loopback addresses.
+- The load generator and the feeder refuse broker addresses outside
+  loopback and private address ranges.
+- Outside connections, all read-only and HTTPS only: the feeder to
+  Sensor.Community and Open-Meteo, the gateway to Nominatim, the browser to
+  the OpenStreetMap tile server. Their hosts come from configuration, not
+  from data. Every upstream answer is size limited, parsed strictly,
+  bounded to the Tirana area and validated again downstream, so a broken or
+  hostile upstream can at worst show wrong numbers, never run code. In
+  simulated mode with `AIRMESH_GEOCODER_URL` and `AIRMESH_TILE_URL` empty,
+  nothing leaves the machine. The `probe` health check only accepts loopback addresses.
 
 ## Supply chain
 
@@ -148,6 +158,13 @@ default. When on:
 - `govulncheck` needs network access that this project's build environment
   did not have, so it has only run in CI.
 - The dashboard is tested in Chromium and Firefox only, not in Safari.
+- Live data can be wrong or missing: volunteer sensors drift and read high
+  in humid air, the CAMS model is coarse, and the sources can stop
+  answering. The dashboard labels where each value comes from but cannot
+  check it.
+- Searches sent to Nominatim reveal the search text and the gateway's IP
+  address to the OpenStreetMap Foundation; tiles reveal the viewer's IP and
+  the area viewed. Set the two URLs empty to avoid this.
 - With an `https://` model URL the address check and the connection each
   resolve the name, so a DNS server that changes its answer in between could
   point the call elsewhere. `http://` on the compose network connects to the

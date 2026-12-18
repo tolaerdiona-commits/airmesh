@@ -45,7 +45,7 @@ and sends it with each report.
 Headers: `Authorization: Bearer <session token>`, `Content-Type: application/json`.
 
 ```json
-{"text": "Thick smoke from the warehouse on the north road", "lat": 0.05, "lon": 0.07}
+{"text": "Thick smoke from the warehouse near the bazaar", "lat": 41.3301, "lon": 19.8247}
 ```
 
 | Check | Response |
@@ -75,10 +75,19 @@ report reaching the broker, so consumers de-duplicate by `id`.
 gateway started:
 
 ```json
-{"sensors": [{"sensor": "s-0000", "ts": "...", "lat": 0.018, "lon": 0.015,
-  "pm25": 12.7, "pm10": 16.9, "no2": 34.5, "o3": 62.3,
-  "aqi": 58, "category": "moderate"}]}
+{"sensors": [
+  {"sensor": "sc-7001", "ts": "...", "lat": 41.3301, "lon": 19.8172,
+   "pm25": 18.3, "pm10": 31.4, "aqi": 69, "category": "moderate",
+   "source": "sensor.community", "kind": "sensor"},
+  {"sensor": "om-r1c1", "ts": "...", "lat": 41.33, "lon": 19.82,
+   "pm25": 21.4, "pm10": 30.2, "no2": 25.1, "o3": 31.0, "aqi": 71, "category": "moderate",
+   "source": "open-meteo", "kind": "model"}]}
 ```
+
+`source` is `sensor.community`, `open-meteo` or `simulated`. `kind` is
+`sensor` for a measurement at a point and `model` for the CAMS model's value
+for the area around a grid point (about 11 km cells). `no2` and `o3` are left
+out when the source does not measure them.
 
 `aqi` and `category` come from PM2.5 with the 2024 US EPA breakpoints. The EPA
 index is defined on 24-hour averages; here it is applied to the latest reading
@@ -86,6 +95,25 @@ as an indication only.
 
 `GET /api/v1/alerts?limit=50` returns up to `limit` (1 to 200) alerts, most
 recently updated first. See the alert schema below.
+
+## Places
+
+`GET /api/v1/places?q=skanderbeg` searches places in Tirana. `q` is 2 to 60
+characters. The answer always includes matches from the built-in list
+(`source: "list"`); when the gateway has a geocoder (`AIRMESH_GEOCODER_URL`),
+it adds OpenStreetMap results inside the service area
+(`source: "openstreetmap"`):
+
+```json
+{"places": [{"name": "Skanderbeg Square", "kind": "square", "lat": 41.32833, "lon": 19.81833, "source": "list"}],
+ "online": true}
+```
+
+`online` is false, with a `note`, when OpenStreetMap was not searched: the
+geocoder is off, busy (the whole gateway sends it at most one request a
+second) or did not answer. Answers are cached for a day. Limit: 5 searches,
+then 1 every 2 s, per IP (`429`). The dashboard calls this only when the
+user presses Enter, never while typing, as the Nominatim usage policy asks.
 
 `GET /healthz` returns `{"status": "ok"}`.
 
@@ -114,27 +142,33 @@ These are the JSON payloads on the broker topics. The gateway validates
 everything it receives from the broker as strictly as what it receives from
 browsers, and re-encodes it rather than passing bytes through.
 
-`readings` (sensors publish):
+`readings` (the feeder or the simulated sensors publish):
 
 ```json
-{"id": "s-0001-42", "sensor": "s-0001", "ts": "2026-03-01T12:00:00Z",
- "lat": 0.05, "lon": 0.05, "pm25": 12.0, "pm10": 20.0, "no2": 18.0, "o3": 40.0}
+{"id": "sc-7001-1797627301", "sensor": "sc-7001", "ts": "2026-12-18T20:55:01Z",
+ "lat": 41.3301, "lon": 19.8172, "pm25": 18.3, "pm10": 31.4,
+ "source": "sensor.community", "kind": "sensor"}
 ```
 
-Concentrations in µg/m³, 0 to 10,000. Ids match `^[a-z0-9][a-z0-9-]{0,47}$`.
+Concentrations in µg/m³, 0 to 10,000; `no2` and `o3` are optional. Ids match
+`^[a-z0-9][a-z0-9-]{0,47}$`. Locations must be inside the service area,
+latitude 41.29 to 41.37 and longitude 19.74 to 19.90. A reading without
+`source` and `kind` counts as `simulated` and `sensor`. The AI service
+ignores `model` readings: they are shown on the map but never raise an
+alert.
 
 `reports` (gateway publishes):
 
 ```json
-{"id": "r-...", "ts": "...", "lat": 0.05, "lon": 0.07, "text": "...", "reporter": "res-..."}
+{"id": "r-...", "ts": "...", "lat": 41.33, "lon": 19.82, "text": "...", "reporter": "res-..."}
 ```
 
 `alerts` (AI service publishes):
 
 ```json
-{"id": "a-...", "created": "...", "updated": "...", "lat": 0.05, "lon": 0.05,
+{"id": "a-...", "created": "...", "updated": "...", "lat": 41.33, "lon": 19.82,
  "category": "smoke", "severity": "high", "source": "mixed", "status": "active", "aqi": 160,
- "title": "Smoke near the north road", "summary": "...",
+ "title": "Smoke near Skanderbeg Square", "summary": "...",
  "reports": 3, "sensors": ["s-0001"]}
 ```
 

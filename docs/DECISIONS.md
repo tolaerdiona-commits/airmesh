@@ -311,7 +311,7 @@ One entry per real choice: what, why, alternatives.
 - Videos are not committed (large binaries). The screenshots, about 1.5 MB
   together, are kept in `docs/img` for the README.
 
-## D20. An offline map with an estimated pollution layer
+## D20. An offline map with an estimated pollution layer (replaced by D22)
 
 - The dashboard draws the fictional city itself (coast, river, parks, roads
   and named places in `dashboard/src/city.ts`) instead of using map tiles or
@@ -332,3 +332,73 @@ One entry per real choice: what, why, alternatives.
 - Zoom and pan use a CSS transform on the stacked layers, so labels and
   markers are scaled back down by the zoom to stay readable.
 - No new dependency: plain SVG, canvas and React.
+
+## D21. Real data for Tirana
+
+- **What:** the service area is Tirana, Albania: latitude 41.29 to 41.37,
+  longitude 19.74 to 19.90, about 13 by 9 km. It is defined once per
+  language (`internal/tirana`, `services/ai/src/airmesh_ai/geo.py`,
+  `dashboard/src/types.ts`). The owner changed the project rules to allow
+  real places in Tirana and read-only outside services for air quality,
+  map tiles and place search.
+- The box has almost the same size as the old made-up city in kilometres,
+  so the AI service's distances (500 m report merging, 2 km plume merging)
+  and its evaluation results are unchanged.
+- A short built-in list of 12 places (squares, parks, landmarks,
+  neighbourhoods) gives offline search and names alerts ("Smoke near
+  Skanderbeg Square"). Each coordinate comes from the place's English
+  Wikipedia article, read on 2026-12-18. An alert more than 2.5 km from all
+  of them is "near Tirana".
+- Resident reports in tests and demos stay synthetic; their places are now
+  real Tirana places.
+
+## D22. Live sources: Sensor.Community and the CAMS model, no keys
+
+- **What:** `cmd/feeder` polls the Sensor.Community data API
+  (`/airrohr/v1/filter/area=lat,lon,km`, outdoor PM sensors inside the
+  box) every 5 minutes, and Open-Meteo's air quality API (CAMS European
+  model, `current=pm2_5,pm10,nitrogen_dioxide,ozone`) every 30 minutes for
+  a 3 by 4 grid in one request. Each value is published once, with
+  `source` and `kind` ("sensor" or "model"). Low-cost sensors do not
+  measure NO2 or O3, so those fields became optional.
+- **Why these:** both need no account, key or payment, and their terms allow
+  this use with attribution (Sensor.Community: ODbL; Open-Meteo:
+  non-commercial, CC BY 4.0, credit CAMS). **Alternatives:** OpenAQ v3 and
+  the World Air Quality Index project have the official Albanian stations
+  but need an API key; IQAir needs a key and limits reuse. OpenAQ is the best
+  next step, with the key read from an environment variable.
+- **Coverage:** Sensor.Community has only a handful of particle sensors in
+  Tirana, so the model fills the gaps. The dashboard estimates from sensors
+  within 1.5 km first and uses model points (within 9 km) only where no
+  sensor is near, drawn fainter and labelled as a model estimate. Model
+  readings are never used by the AI service, so they cannot raise or back an
+  alert.
+- **Simulated mode** stays: 150 made-up sensors over Tirana, every reading
+  marked `simulated`. The end-to-end and browser tests use it with all
+  outside services turned off, so CI does not depend on anyone's API.
+  Compose picks the mode with the `live` and `simulated` profiles.
+- The feeder refuses HTTP upstreams, URLs with a query, a polling interval
+  faster than the sources allow, and a broker outside loopback or private
+  networks. No new dependency.
+
+## D23. OpenStreetMap tiles and search
+
+- **Map:** the dashboard draws OpenStreetMap's standard tiles under its own
+  SVG overlay and pollution canvas, in Web Mercator so the layers line up.
+  It shows the whole area at zoom 13 and adds sharper tiles for only the
+  visible part when zoomed in, as the tile usage policy asks. The page sends
+  no referrer anywhere else; tiles send the page's origin, because the tile
+  server requires a referrer. The CSP's `img-src` names exactly one tile
+  host, set at image build time (`VITE_TILE_URL`, empty for no tiles).
+  Attribution is always shown on the map. **Alternative:** Leaflet, which
+  would add a dependency and replace the tested overlay for a feature this
+  small.
+- **Search:** typing shows matches from the built-in list only. Pressing
+  Enter asks the gateway, which asks Nominatim with `bounded=1`, the Tirana
+  viewbox and `countrycodes=al`. The gateway sends at most one request a
+  second in total, caches answers for a day, identifies itself with a
+  User-Agent, and rate limits searches per IP. Results outside the box are
+  dropped and names are validated like report text. Nominatim's policy
+  forbids search-as-you-type, so the dashboard never does it.
+- The dashboard keeps talking only to the gateway (`connect-src` is
+  unchanged); only the gateway and the feeder make outside requests.

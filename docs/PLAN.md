@@ -8,8 +8,10 @@ travel over a custom binary protocol to a message broker written from scratch,
 an AI service turns them into de-duplicated pollution alerts, and a dashboard
 shows sensors and alerts live on a city map.
 
-All data is synthetic: sensor ids, readings, report texts and coordinates are
-generated. Coordinates sit inside a fictional city bounding box.
+All data was synthetic up to milestone 11: sensor ids, readings, report
+texts and coordinates were generated inside a fictional city bounding box.
+Since then the service area is Tirana, with real public air quality data in
+live mode and simulated sensors in simulated mode (DECISIONS.md D21 to D23).
 
 ## Architecture
 

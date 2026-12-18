@@ -17,7 +17,7 @@ synthetic data. Read the limits before relying on them.
 ## Data
 
 - `airmesh_ai.synth` builds 120 incidents per seed, each with 1 to 6 reports
-  placed within about 150 m and 20 minutes of the incident, in a made-up city.
+  placed within about 150 m and 20 minutes of the incident, inside the service area (made up until D21, Tirana since; the box is the same size, so the scores did not change).
   About 15% of reports have one letter dropped.
 - Two template sets. **dev** was used while choosing keywords and thresholds.
   **test** has different wording, including some Albanian, and was used only

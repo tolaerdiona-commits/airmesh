@@ -202,3 +202,26 @@
   Firefox. Run on 2026-12-14: 19 stack checks and 12 browser tests passed.
 - Demo re-recorded on 2026-12-14 with the map segment: 79 seconds, passed in
   Chromium with no console errors. Screenshots in `docs/img` replaced.
+
+## After milestone 11: real data for Tirana
+
+- The owner changed the project rules to allow real places in Tirana and
+  read-only outside services. The service area moved from the made-up city
+  to Tirana (D21).
+- Live mode: `cmd/feeder` reads Sensor.Community particle sensors every 5
+  minutes and the CAMS model through Open-Meteo every 30, with no account
+  or key (D22). Simulated mode keeps 150 made-up sensors over Tirana and is
+  what the tests use.
+- The dashboard shows OpenStreetMap tiles, says whether it shows live or
+  simulated data, falls back to the model where no sensor is near and says
+  so, and searches OpenStreetMap through the gateway on Enter (D23).
+- Tests run on 2026-12-18: Go race tests, lint and a fuzz smoke run; 131
+  Python tests; 74 dashboard unit tests; 21 stack checks and 14 browser
+  tests (7 in Chromium and Firefox) on the simulated stack with all outside
+  services off. The feeder and the OpenStreetMap search were tested against
+  recorded and fake responses only: the build machine could not reach
+  Sensor.Community, Open-Meteo or OpenStreetMap, so the first live run has
+  not been checked.
+- Demo re-recorded on 2026-12-18 in simulated mode: 80 seconds, passed in
+  Chromium with no console errors. The screenshots have no map tiles for the
+  same network reason.

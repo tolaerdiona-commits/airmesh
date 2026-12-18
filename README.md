@@ -1,30 +1,40 @@
 # AirMesh
 
-A real-time air quality network built from scratch. Simulated street sensors
-stream particle readings and residents report smoke, dust and smells. Both
-travel over a custom binary protocol to a message broker written in Go, an
-offline AI service turns them into de-duplicated pollution alerts, and a
-React dashboard shows them live on a map of the city, with a pollution layer
-estimated between sensors and a search that shows the air at any place.
+A real-time air quality network for Tirana, Albania, built from scratch.
+Real air quality readings for the city and resident reports of smoke, dust
+and smells travel over a custom binary protocol to a message broker written
+in Go, an offline AI service turns them into de-duplicated pollution alerts,
+and a React dashboard shows them live on an OpenStreetMap map of Tirana, with
+a pollution layer estimated between sensors and a search that shows the air
+at any place in the city.
 
-All data is synthetic: sensor ids, readings, report text and coordinates are
-generated inside a fictional city, and the map, its streets and its places
-are made up too. No personal data is used anywhere.
+The stack runs in one of two modes. **Live** uses real public data that needs
+no account or key: volunteer particle sensors from Sensor.Community and the
+CAMS air quality model through Open-Meteo. **Simulated** places 150 made-up
+sensors over Tirana, for tests and demos that must not depend on the
+internet. The dashboard always says which one it is showing, and every
+reading carries its source. Resident reports in the demos and tests are
+synthetic. No personal data is used anywhere.
 
-![The AirMesh dashboard: a map of the city shaded by estimated air quality, sensors, alerts and the alert feed](docs/img/04-sensor-spike.png)
+![The AirMesh dashboard: Tirana shaded by estimated air quality, sensors, alerts and the alert feed](docs/img/04-sensor-spike.png)
 
 ## Demo
 
 `./scripts/record-demo.sh` starts the stack, posts a few synthetic resident
-reports, waits for real sensor spikes and records an 80-second narrated
-walkthrough in Chromium. The video (WebM, plus MP4 and GIF if `ffmpeg` is
+reports, waits for sensor spikes and records an 80-second narrated
+walkthrough in Chromium. It uses the simulated sensors by default, because
+real air rarely spikes on cue; `DEMO_DATA=live` records the live data. The video (WebM, plus MP4 and GIF if `ffmpeg` is
 installed) and five screenshots go to `demo-out/`, which is not committed.
+
+These screenshots show the simulated mode, recorded on a build machine that
+could not reach OpenStreetMap, so the map tiles under the layers are missing.
+With internet access the same view sits on an OpenStreetMap map of Tirana.
 
 | | |
 |---|---|
-| ![Live map of 150 sensors with the pollution layer](docs/img/01-live-map.png) | ![Two smoke reports merged into one alert](docs/img/02-merged-report.png) |
-| Live map of 150 simulated sensors, shaded by estimated air quality | Two smoke reports in different words merged into one alert |
-| ![Searching for the Old Mill shows the air there](docs/img/03-place-search.png) | ![A spike across several sensors as one alert](docs/img/04-sensor-spike.png) |
+| ![Live map of Tirana with the pollution layer](docs/img/01-live-map.png) | ![Two smoke reports merged into one alert](docs/img/02-merged-report.png) |
+| 150 simulated sensors over Tirana, shaded by estimated air quality | Two smoke reports in different words merged into one alert |
+| ![Searching for Skanderbeg Square shows the air there](docs/img/03-place-search.png) | ![A spike across several sensors as one alert](docs/img/04-sensor-spike.png) |
 | Search a place to see its estimated AQI, nearest sensor and nearby alerts | A spike across several sensors becomes one alert |
 | ![A recovered alert marked cleared](docs/img/05-cleared.png) | |
 | Recovered alerts are cleared and hidden unless asked | |
@@ -37,22 +47,27 @@ of reports and prints the alerts in the terminal.
 ```mermaid
 flowchart LR
   subgraph edge[Edge]
+    F[Live feeder<br/>Sensor.Community, Open-Meteo]
     S[Simulated sensors<br/>loadgen]
     R[Residents<br/>browser or curl]
   end
+  O[(OpenStreetMap<br/>tiles, Nominatim)]
   B[(Broker<br/>Go, TLS 1.3<br/>append-only log)]
   G[Gateway<br/>Go: REST + WebSocket]
   A[AI service<br/>Python, FastAPI]
   D[Dashboard<br/>React + Vite]
   P[Prometheus<br/>optional]
 
-  S -- "AMP: readings" --> B
+  F -- "AMP: readings" --> B
+  S -. "AMP: readings (simulated mode)" .-> B
   R -- "POST /api/v1/reports" --> G
   G -- "AMP: reports" --> B
   B -- "AMP: readings, reports" --> A
   A -- "AMP: alerts" --> B
   B -- "AMP: readings, alerts" --> G
   G -- "WebSocket JSON" --> D
+  G -. "place search" .-> O
+  D -. "map tiles" .-> O
   P -. scrapes .-> B
   P -. scrapes .-> G
   P -. scrapes .-> A
@@ -61,12 +76,46 @@ flowchart LR
 | Component | Language | What it does |
 |---|---|---|
 | `cmd/broker` | Go | Topic-based pub/sub over TLS 1.3, token auth, append-only disk log per topic, durable subscriptions with replay, acks, backpressure, rate limits, Prometheus metrics |
-| `cmd/gateway` | Go | Anonymous resident sessions, report intake, sensor and alert REST endpoints, WebSocket live stream, CORS allowlist and origin check |
+| `cmd/feeder` | Go | Reads real Tirana data every few minutes from Sensor.Community (sensors) and Open-Meteo (CAMS model), marks each reading with its source, publishes it once |
+| `cmd/gateway` | Go | Anonymous resident sessions, report intake, sensor and alert REST endpoints, place search (built-in list plus OpenStreetMap, rate limited and cached), WebSocket live stream, CORS allowlist and origin check |
 | `services/ai` | Python | Classifies report text (traffic, industrial, smoke, dust, odour, pollen, other) and severity offline, detects sensor spikes from EPA AQI, merges nearby reports and the sensors in one spike into one incident, marks sensor-only alerts cleared once readings recover, publishes alerts |
-| `dashboard` | TypeScript, React | Map of the fictional city (coast, river, parks, roads, places) with zoom and pan, a pollution layer estimated between sensors, place search and click-anywhere air estimates, alert feed, filters (cleared alerts hidden by default), connection status |
+| `dashboard` | TypeScript, React | OpenStreetMap map of Tirana with zoom and pan, a pollution layer estimated from sensors (and from the model where no sensor is near), place search and click-anywhere air estimates, alert feed, filters (cleared alerts hidden by default), live or simulated label, connection status |
 | `pkg/client` | Go | AMP client library with reconnect, resend of unacknowledged publishes and subscription resume |
-| `cmd/loadgen` | Go | Simulated sensors and load generator; reports throughput and latency |
+| `cmd/loadgen` | Go | Simulated sensors over Tirana (simulated mode) and load generator; reports throughput and latency |
 | `cmd/certgen`, `cmd/tokengen` | Go | Dev certificates and short-lived role tokens, created at startup |
+
+## Where the data comes from
+
+| What | Source | Licence | Key needed |
+|---|---|---|---|
+| Particle sensors (PM2.5, PM10), five-minute averages | [Sensor.Community](https://sensor.community) data API, outdoor sensors inside the Tirana area | ODbL | No |
+| Model estimate (PM2.5, PM10, NO2, O3), hourly | CAMS European air quality forecast (about 11 km cells) through [Open-Meteo](https://open-meteo.com/en/docs/air-quality-api), on a 3 by 4 grid over the city | CC BY 4.0 | No, for non-commercial use |
+| Map tiles | [OpenStreetMap](https://www.openstreetmap.org/copyright) standard tiles | ODbL | No |
+| Place search | A built-in list of 12 Tirana places (coordinates from their Wikipedia articles), plus OpenStreetMap's Nominatim when you press Enter | ODbL | No |
+
+Honest limits of the live data:
+
+- **Few real sensors.** Sensor.Community has only a handful of particle
+  sensors in Tirana, and volunteer sensors go offline. The sensor directory
+  sensoto.io lists three with particle readings; how many report at any
+  moment is not known in advance.
+  Low-cost sensors also read high in humid weather.
+- **The model is coarse.** CAMS cells are about 11 km across, so the model
+  gives Tirana only a few distinct values. The map uses it only where no
+  sensor is within 1.5 km, draws it fainter, and the place card says "the
+  CAMS model's estimate for the area, not a measurement". Model values never
+  raise or back an alert.
+- **No official stations yet.** Albania's official monitoring stations are
+  reachable through aggregators such as OpenAQ, which need a free API key;
+  that is not wired in.
+- **Not checked from the build machine.** The feeder was tested against
+  recorded API responses; the sandbox it was built in cannot reach the live
+  APIs, so check the first live run's logs (`docker compose logs feeder`).
+
+The feeder and gateway identify themselves to these services with an
+`AirMesh/0.12` User-Agent, poll no faster than their usage policies allow
+(Sensor.Community every 5 minutes, Open-Meteo every 30, Nominatim at most
+once a second and never while typing), and cache place searches for a day.
 
 ## The AMP protocol
 
@@ -92,21 +141,25 @@ A small binary protocol over TLS 1.3. Full spec: [docs/PROTOCOL.md](docs/PROTOCO
 
 ## Run it
 
-You need Docker with Compose v2.
+You need Docker with Compose v2. Live mode also needs internet access.
 
 ```sh
 ./scripts/gen-env.sh        # writes .env with random keys (never committed)
 docker compose up -d --build --wait
 ```
 
-Then open http://localhost:3000. The stack starts 150 simulated sensors with
-a pollution spike every 40 seconds. To post a report yourself:
+Then open http://localhost:3000. `.env` starts in live mode
+(`COMPOSE_PROFILES=live`): the first real readings arrive within a minute,
+and the model values refresh every 30 minutes. For simulated sensors over
+Tirana with a pollution spike every 40 seconds instead, set
+`COMPOSE_PROFILES=simulated` in `.env` and run the same command. To post a
+report yourself:
 
 ```sh
 token=$(curl -s -X POST http://127.0.0.1:8080/api/v1/session | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 curl -s -X POST http://127.0.0.1:8080/api/v1/reports \
   -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
-  -d '{"text":"Thick smoke from a fire near the old mill","lat":0.05,"lon":0.04}'
+  -d '{"text":"Thick smoke from a fire near the bazaar","lat":41.3301,"lon":19.8247}'
 ```
 
 Or run the scripted demo, which posts a few reports and prints the alerts:
@@ -146,7 +199,7 @@ against a fake server only, so its accuracy on real reports is not measured.
 ```sh
 make ci          # Go lint, race tests, fuzz smoke run, vulnerability and secret scans,
                  # Python lint, tests and audit, dashboard lint, tests and audit
-make e2e         # builds the images, starts the stack, runs 19 end-to-end checks and the
+make e2e         # builds the images, starts the stack, runs 21 end-to-end checks and the
                  # browser tests in Chromium and Firefox, tears it down
 ```
 
@@ -156,19 +209,24 @@ What the tests cover:
   and two fuzz targets; broker pub/sub, auth, topic permissions, rate limits,
   slow consumers, disk log recovery from torn writes, replay, and kill and
   restart of a real broker process; client reconnect and resend; gateway
-  validation, sessions, CORS, origin check and stream; load generator target
-  guard.
-- **Python (127 tests):** AMP client against the Go broker, classifier,
-  incident engine (including one alert per spike and clearing), HTTP API
+  validation, sessions, CORS, origin check, stream and place search
+  (against a fake OpenStreetMap server: bounds, caching, the one request a
+  second limit); feeder parsing of recorded Sensor.Community and Open-Meteo
+  responses, polling limits and publish-once; load generator target guard.
+- **Python (131 tests):** AMP client against the Go broker, classifier,
+  incident engine (including one alert per spike and clearing, real
+  readings without NO2 and O3, model values never raising alerts), HTTP API
   limits, the optional local model against a fake server, and an
   integration test that runs the real broker and gateway.
-- **Dashboard (47 unit tests, 5 browser tests in two browsers):** message
-  validation, state, reconnect timing, filters and the UI, including report
-  text containing HTML staying text; in real Chromium and Firefox, live
-  sensors, a posted report reaching the feed and map, and the CSP blocking
-  other hosts.
-- **End to end:** ports and users of every container, sensors reaching the
-  gateway, a report and a sensor spike each becoming an alert, refused bad
+- **Dashboard (74 unit tests, 7 browser tests in two browsers):** message
+  validation, state, reconnect timing, filters, the map projection and tiles,
+  the model fallback, place search (OpenStreetMap asked only on Enter) and
+  the UI, including report text containing HTML staying text; in real
+  Chromium and Firefox, live sensors, a posted report reaching the feed and
+  map, place search and the CSP blocking other hosts.
+- **End to end** (simulated mode, no outside services): ports and users of
+  every container, sensors reaching the gateway marked simulated and inside
+  Tirana, offline place search, a report and a sensor spike each becoming an alert, refused bad
   input, WebSocket origin check, CORS, dashboard headers, recovery after a
   broker restart, and Prometheus scraping every service.
 
@@ -215,6 +273,11 @@ Summary; details in [docs/SECURITY.md](docs/SECURITY.md).
   only if you turn it on, by a local model that can do nothing but choose a
   label) and cannot change what the AI service does; the dashboard renders it
   only as text.
+- Outside services are read-only, HTTPS only and fixed by configuration:
+  the feeder talks to Sensor.Community and Open-Meteo, the gateway to
+  Nominatim, the browser to the OpenStreetMap tile server (the only image
+  host the CSP allows). Nothing from them is trusted: every value is
+  validated and bounded to the Tirana area.
 - Containers run as non-root with read-only filesystems and no Linux
   capabilities; base images pinned by digest; only two ports published, on
   loopback.
@@ -232,9 +295,9 @@ Not built yet:
   fsync per message.
 - Broker certificate reload without a restart, and token revocation.
 - HTTPS for the gateway in the compose stack.
-- A real-world map and real air quality data. Both would need changes to
-  the project rules, which allow only made-up places and no hosts outside
-  localhost (see D20).
+- Official monitoring stations through OpenAQ, with a free key read from
+  an environment variable.
+- A humidity correction for low-cost sensor readings.
 - More than one broker node.
 
 ## Project docs

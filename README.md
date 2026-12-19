@@ -16,36 +16,26 @@ internet. The dashboard always says which one it is showing, and every
 reading carries its source. Resident reports in the demos and tests are
 synthetic. No personal data is used anywhere.
 
-![The AirMesh dashboard: Tirana shaded by estimated air quality, sensors, alerts and the alert feed](docs/img/04-sensor-spike.png)
+![AirMesh in live mode: an OpenStreetMap map of Tirana with a real Sensor.Community sensor, the air in Tirana now, and the air at a point near Skanderbeg Square](docs/img/live-map.png)
+
+## Screenshots
+
+Live mode on a laptop, with real data for Tirana on an OpenStreetMap map.
+
+| | |
+|---|---|
+| ![Searching for Mother Teresa Square shows the estimated air there and the nearest real sensor](docs/img/live-place-search.png) | <img src="docs/img/live-phone.png" alt="AirMesh on a phone: the map, the air in Tirana now and a searched place" width="280"> |
+| Search a place to see its estimated AQI and the nearest real sensor | On a phone the panels stack and the map zooms with a pinch |
 
 ## Demo
 
 `./scripts/record-demo.sh` starts the stack, posts a few synthetic resident
 reports, waits for sensor spikes and records an 80-second narrated
-walkthrough in Chromium, plus a short tour on a phone-sized touch screen. It uses the simulated sensors by default, because
-real air rarely spikes on cue; `DEMO_DATA=live` records the live data. The video (WebM, plus MP4 and GIF if `ffmpeg` is
-installed) and seven screenshots go to `demo-out/`, which is not committed.
-
-These screenshots show the simulated mode, recorded on a build machine that
-could not reach OpenStreetMap, so the map tiles under the layers are missing.
-With internet access the same view sits on an OpenStreetMap map of Tirana.
-
-| | |
-|---|---|
-| ![Live map of Tirana with the pollution layer](docs/img/01-live-map.png) | ![Two smoke reports merged into one alert](docs/img/02-merged-report.png) |
-| 150 simulated sensors over Tirana, shaded by estimated air quality | Two smoke reports in different words merged into one alert |
-| ![Searching for Skanderbeg Square shows the air there](docs/img/03-place-search.png) | ![A spike across several sensors as one alert](docs/img/04-sensor-spike.png) |
-| Search a place to see its estimated AQI, nearest sensor and nearby alerts | A spike across several sensors becomes one alert |
-| ![A recovered alert marked cleared](docs/img/05-cleared.png) | |
-| Recovered alerts are cleared and hidden unless asked | |
-
-On a phone the panels stack, the controls grow for touch, and the map pans
-with a finger and zooms with a pinch.
-
-| | |
-|---|---|
-| <img src="docs/img/06-phone-map.png" alt="AirMesh on a phone: the map of Tirana" width="280"> | <img src="docs/img/07-phone-place.png" alt="AirMesh on a phone: a place found by search" width="280"> |
-| The map and legend on a phone | A searched place pinned, with the air in Tirana now below |
+walkthrough in Chromium, plus a short tour on a phone-sized touch screen. It
+uses the simulated sensors by default, because real air rarely spikes on cue;
+`DEMO_DATA=live` records the live data. The video (WebM, plus MP4 and GIF if
+`ffmpeg` is installed) and seven screenshots go to `demo-out/`, which is not
+committed.
 
 For a quicker look without a video, `./scripts/demo.sh` posts the same kind
 of reports and prints the alerts in the terminal.

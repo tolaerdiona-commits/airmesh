@@ -308,8 +308,9 @@ One entry per real choice: what, why, alternatives.
 - For the recording the stack runs with spikes every 20 seconds and
   `AIRMESH_CLEAR_AFTER=30`, so the video is about 80 seconds rather than
   four minutes. The default stays at 120 seconds.
-- Videos are not committed (large binaries). The screenshots, about 1.5 MB
-  together, are kept in `docs/img` for the README.
+- Videos and the recorded screenshots are not committed (large binaries).
+  The README shows three screenshots of live mode, taken on a laptop with
+  internet access, about 2.4 MB together in `docs/img`.
 
 ## D20. An offline map with an estimated pollution layer (replaced by D22)
 

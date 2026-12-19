@@ -311,6 +311,11 @@ One entry per real choice: what, why, alternatives.
 - Videos and the recorded screenshots are not committed (large binaries).
   The README shows three screenshots of live mode, taken on a laptop with
   internet access, about 2.4 MB together in `docs/img`.
+- One exception: a made-up smoke scenario (a two-minute MP4 compressed to
+  2.7 MB in `docs/media`, and four screenshots in `docs/img/smoke`), kept
+  because it shows what alerts look like, which live data rarely triggers.
+  It was recorded with simulated sensors over a still map image, and it is
+  labelled as made up on screen and in the README.
 
 ## D20. An offline map with an estimated pollution layer (replaced by D22)
 

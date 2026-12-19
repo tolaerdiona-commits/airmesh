@@ -27,6 +27,27 @@ Live mode on a laptop, with real data for Tirana on an OpenStreetMap map.
 | ![Searching for Mother Teresa Square shows the estimated air there and the nearest real sensor](docs/img/live-place-search.png) | <img src="docs/img/live-phone.png" alt="AirMesh on a phone: the map, the air in Tirana now and a searched place" width="280"> |
 | Search a place to see its estimated AQI and the nearest real sensor | On a phone the panels stack and the map zooms with a pinch |
 
+## What a smoke event would look like (made-up scenario)
+
+**This is a made-up scenario, not real data.** Real air in Tirana rarely
+does anything dramatic on cue, so this shows what AirMesh would display if
+a fire broke out at the Sharrë landfill and a south-west wind carried the
+smoke over the city. The smoke, the 70 sensors and the three resident
+reports are all simulated (Tirana has only a few real sensors), and every
+picture and the video say so on screen. The map underneath is a still
+OpenStreetMap view taken from a live screenshot, so the view does not move.
+
+[![Two-minute video of the made-up smoke scenario](docs/img/smoke/03-centre-unhealthy.png)](docs/media/smoke-scenario.mp4)
+
+[Watch the two-minute video](docs/media/smoke-scenario.mp4) (MP4, 2.7 MB).
+
+| | |
+|---|---|
+| ![Made-up scenario: a normal day with simulated sensors](docs/img/smoke/01-normal-day.png) | ![Made-up scenario: smoke from the landfill reaches the city and alerts appear](docs/img/smoke/02-smoke-reaches-the-city.png) |
+| A normal day: the air is Moderate | The smoke spreads from the landfill; nearby sensors turn red and purple, AirMesh raises alerts and residents report it |
+| <img src="docs/img/smoke/04-phone.png" alt="Made-up scenario on a phone" width="280"> | |
+| The same scene on a phone | |
+
 ## Demo
 
 `./scripts/record-demo.sh` starts the stack, posts a few synthetic resident
